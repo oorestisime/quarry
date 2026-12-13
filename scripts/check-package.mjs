@@ -98,6 +98,7 @@ if(query.params.p0!==42) throw new Error("Packed runtime parameter binding faile
     join(temporary, "binding.mts"),
     `
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import { createClickHouseDB } from "quarry";
 import * as Q from "quarry/effect";
@@ -109,6 +110,19 @@ const first: Effect.Effect<{ name: string | null } | undefined, Q.QuarryError> =
 const invalid: Effect.Effect<{ name: string }[], Q.QuarryError> = Q.execute(query);
 const error = await Effect.runPromise(Effect.flip(Stream.runDrain(rows)));
 if (!(error instanceof Q.QuarryError) || error.operation !== "stream") throw error;
+// Effect 3 waits for iterator.return() even during a pending pull.
+let started!: (signal: AbortSignal) => void;
+const pending = new Promise<AbortSignal>(resolve => { started = resolve; });
+const stream = Q.stream(query, { client: {
+  query({abort_signal}) {
+    started(abort_signal!);
+    return new Promise<never>(() => {});
+  }
+}});
+const fiber = Effect.runFork(Stream.runDrain(stream));
+const signal = await pending;
+await Effect.runPromise(Fiber.interrupt(fiber));
+if (!signal.aborted) throw new Error("Pending stream was not interrupted");
 `,
   );
   await writeFile(
@@ -121,7 +135,10 @@ if (!(error instanceof Q.QuarryError) || error.operation !== "stream") throw err
   execFileSync(process.execPath, [resolve(root, compilers[version]), "-p", temporary], {
     stdio: "inherit",
   });
-  execFileSync(process.execPath, [join(temporary, "binding.mjs")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(temporary, "binding.mjs")], {
+    stdio: "inherit",
+    timeout: 15000,
+  });
   const mapPath = join(temporary, "node_modules/quarry/dist/index.d.mts.map");
   const map = JSON.parse(await readFile(mapPath, "utf8"));
   for (const sourcePath of map.sources) {

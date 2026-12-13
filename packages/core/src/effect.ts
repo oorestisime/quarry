@@ -23,9 +23,17 @@ export class QuarryError extends Error {
   }
 }
 
-function executionOptions(options: ClickHouseExecutionOptions, signal: AbortSignal) {
-  const abortSignal = options.abortSignal ? AbortSignal.any([signal, options.abortSignal]) : signal;
-  return { ...options, abortSignal };
+// A caller may reuse a shutdown signal for the lifetime of a process.
+// Detach even if the driver ignores cancellation and never settles.
+function forwardAbort(controller: AbortController, source: AbortSignal) {
+  const forward = () => controller.abort(source.reason);
+  const detach = () => source.removeEventListener("abort", forward);
+  if (source.aborted) forward();
+  else if (!controller.signal.aborted) {
+    source.addEventListener("abort", forward, { once: true });
+    controller.signal.addEventListener("abort", detach, { once: true });
+  }
+  return detach;
 }
 
 function run<A>(
@@ -34,10 +42,19 @@ function run<A>(
   call: (options: ClickHouseExecutionOptions) => Promise<A>,
 ): Effect.Effect<A, QuarryError> {
   return Effect.tryPromise({
-    try: (signal) => {
-      const opts = executionOptions(options, signal);
-      opts.abortSignal.throwIfAborted();
-      return call(opts);
+    try: async (signal) => {
+      signal.throwIfAborted();
+      if (!options.abortSignal) return call({ ...options, abortSignal: signal });
+      options.abortSignal.throwIfAborted();
+      const controller = new AbortController();
+      const detachCaller = forwardAbort(controller, options.abortSignal);
+      const detachFiber = forwardAbort(controller, signal);
+      try {
+        return await call({ ...options, abortSignal: controller.signal });
+      } finally {
+        detachCaller();
+        detachFiber();
+      }
     },
     catch: (cause) => new QuarryError(operation, cause),
   });
@@ -81,21 +98,28 @@ export function stream<Row>(
     {
       [Symbol.asyncIterator]() {
         const controller = new AbortController();
-        const opts = executionOptions(options, controller.signal);
+        const detach = options.abortSignal && forwardAbort(controller, options.abortSignal);
+        const opts = { ...options, abortSignal: controller.signal };
         let iterator: AsyncIterator<Row> | undefined;
         let pulling = false;
         return {
           async next() {
-            opts.abortSignal.throwIfAborted();
-            iterator ??= query.stream(opts)[Symbol.asyncIterator]();
             pulling = true;
             try {
-              return await iterator.next();
+              opts.abortSignal.throwIfAborted();
+              iterator ??= query.stream(opts)[Symbol.asyncIterator]();
+              const result = await iterator.next();
+              if (result.done) detach?.();
+              return result;
+            } catch (error) {
+              detach?.();
+              throw error;
             } finally {
               pulling = false;
             }
           },
           async return() {
+            detach?.();
             // Async generators queue return() behind next(). Interrupt the
             // request first and don't block a finalizer on an unresponsive driver.
             if (pulling) {

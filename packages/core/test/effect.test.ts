@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -86,6 +87,34 @@ describe("quarry/effect", () => {
     expect(error.cause).toBe(cause);
   });
 
+  it("releases a shared shutdown signal after success, failure and stream completion", async () => {
+    const { signal } = new AbortController();
+    const options = { abortSignal: signal };
+    const task = Quarry.execute(
+      {
+        execute: async () => {
+          expect(getEventListeners(signal, "abort")).toHaveLength(1);
+          return [];
+        },
+      },
+      options,
+    );
+    for (let i = 0; i < 50; i++) await Effect.runPromise(task);
+    await Effect.runPromise(Effect.flip(Quarry.execute(users, options)));
+    await Effect.runPromise(Effect.flip(Stream.runDrain(Quarry.stream(users, options))));
+    const client = {
+      query: vi.fn().mockResolvedValue({
+        async *stream() {
+          yield [{ json: () => ({ name: "Ada" }) }];
+        },
+      }),
+    };
+    const rows = Quarry.stream(users, { ...options, client });
+    await Effect.runPromise(Stream.runDrain(rows));
+    await Effect.runPromise(Stream.runDrain(Stream.take(rows, 1)));
+    expect(getEventListeners(signal, "abort")).toHaveLength(0);
+  });
+
   it.each(["execute", "stream"])(
     "interrupts a pending %s without aborting the caller's signal",
     async (mode) => {
@@ -110,6 +139,7 @@ describe("quarry/effect", () => {
       await Effect.runPromise(Fiber.interrupt(fiber));
       expect(signal.aborted).toBe(true);
       expect(caller.signal.aborted).toBe(false);
+      expect(getEventListeners(caller.signal, "abort")).toHaveLength(0);
       expect(Exit.hasInterrupts(await Effect.runPromise(Fiber.await(fiber)))).toBe(true);
     },
   );
