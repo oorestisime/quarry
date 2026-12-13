@@ -1,5 +1,8 @@
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClickHouseDB, param } from "../../src";
+import * as Quarry from "../../src/effect";
 import { startClickHouse, stopClickHouse, type ClickHouseTestContext } from "./clickhouse";
 import {
   advancedAggregateFunctionsCase,
@@ -97,6 +100,22 @@ describe("clickhouse integration", () => {
   it(simpleSelectCase.name, async () => {
     const rows = await simpleSelectCase.build().execute({ client: getContext().client });
     expect(rows).toEqual(simpleSelectCase.expectedRows);
+  });
+
+  it("runs Effect queries with the configured client, including streaming and totals", async () => {
+    const options = { client: getContext().client };
+    const query = simpleSelectCase.build();
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const first = yield* Quarry.executeTakeFirst(query, options);
+        const rows = yield* Stream.runCollect(Quarry.stream(query, options));
+        const { totals } = yield* Quarry.executeWithTotals(withTotalsCase.build(), options);
+        return { first, rows, totals };
+      }),
+    );
+    expect(result.first).toEqual(simpleSelectCase.expectedRows[0]);
+    expect(result.rows).toEqual(simpleSelectCase.expectedRows);
+    expect(result.totals.event_count).toBe("4");
   });
 
   it(finalPrewhereSettingsCase.name, async () => {

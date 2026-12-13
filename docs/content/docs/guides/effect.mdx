@@ -1,0 +1,87 @@
+---
+title: Run queries with Effect
+description: Use Quarry builders in Effect programs with typed failures, interruption and streaming.
+---
+
+`quarry/effect` is an optional entry point in the source tree, available in the
+next release after 0.10.0. It uses your application's Effect 3 or 4 installation.
+The regular `quarry` import doesn't require Effect.
+
+## Execute a query
+
+Pass a builder to the corresponding function. You can configure a client on
+the database or pass it at execution time.
+
+```ts
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { createClickHouseDB, type ClickHouseClient } from "quarry";
+import * as Q from "quarry/effect";
+
+type DB = { users: { id: number; name: string | null } };
+const db = createClickHouseDB<DB>();
+const users = db.selectFrom("users").select("id", "name").orderBy("id");
+
+export function readUsers(client: ClickHouseClient) {
+  return Effect.gen(function* () {
+    const first = yield* Q.executeTakeFirst(users, { client });
+    // first: { id: number; name: string | null } | undefined
+    const rows = yield* Q.execute(users.limit(10), { client });
+    return { first, rows };
+  });
+}
+```
+
+Effects are lazy. Each run executes the builder again, using Quarry's
+parameter bindings, result settings and retry configuration. `Q.execute` also
+accepts insert builders and returns a `ClickHouseInsertResult` for them.
+For a grouped query with `.withTotals()`, use `Q.executeWithTotals` to read
+`{ rows, totals }`. All helpers accept the same execution options as their
+builder methods, including `queryId`, `clickhouse_settings` and `abortSignal`.
+
+## Handle failures
+
+`Q.executeTakeFirst` succeeds with `undefined` when there are no rows.
+`Q.executeTakeFirstOrThrow` instead fails with `QuarryError` in the error channel.
+Each error includes the terminal `operation` and the original `cause`.
+
+```ts
+const read = (client: ClickHouseClient) =>
+  Q.executeTakeFirstOrThrow(users, { client }).pipe(
+    Effect.catchTag("QuarryError", (error) =>
+      Effect.fail({ operation: error.operation, original: error.cause }),
+    ),
+  );
+```
+
+Only execution is deferred. Validation thrown while you build the query
+happens before the binding sees it. Use `Effect.try` if query construction
+itself needs to be part of your error channel.
+
+## Stream rows
+
+```ts
+const names = (client: ClickHouseClient) =>
+  Q.stream(users, { client }).pipe(
+    Stream.map((row) => row.name),
+    Stream.take(100),
+  );
+```
+
+Running the stream opens a fresh iterator. Stopping early calls its `return()`.
+Fiber interruption forwards an abort signal to a pending request and remains
+an interruption; a caller-provided abort can surface as a `QuarryError`.
+Cancellation is best effort. Some Node clients stop listening for aborts after
+the response headers, so an interrupted read can leave a connection open until
+the response completes or times out. It does not roll back a write.
+
+Keep retry policy in one place. Effect retries can multiply Quarry's attempts,
+repeat a write, or replay rows already consumed from a stream.
+
+## Reuse a managed client
+
+The application owns the client and its lifetime. With an Effect ClickHouse
+layer that exposes the underlying Node client, pass that `.client` to Quarry
+and consume the result inside the layer's scope. This shares the connection
+pool; the layer's SQL-level settings, tracing and cancellation hooks don't run
+automatically. Neither the layer nor `@effect/sql-clickhouse` is required.
