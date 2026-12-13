@@ -530,6 +530,23 @@ describe("query builder validation", () => {
     expect(query.params).toEqual({});
   });
 
+  it("rejects invalid array positions and multi-byte separators before execution", () => {
+    for (const index of [0, 0.1, Infinity]) {
+      expect(() =>
+        db
+          .selectFrom("typed_samples")
+          .selectExpr((eb) => [eb.fn.arrayElement("tags", index).as("tag")]),
+      ).toThrow(/nonzero safe integers/);
+    }
+    for (const separator of ["", "::", "é"]) {
+      expect(() =>
+        db
+          .selectFrom("typed_samples")
+          .selectExpr((eb) => [eb.fn.splitByChar(separator, "label").as("parts")]),
+      ).toThrow(/single-byte/);
+    }
+  });
+
   it("compiles date/time function expressions", () => {
     const query = db
       .selectFrom("typed_samples as t")

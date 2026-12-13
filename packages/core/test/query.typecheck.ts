@@ -179,6 +179,74 @@ const leftAntiJoinQuery = db
   .where("u.status", "=", "active")
   .orderBy("u.id", "asc");
 
+const classified = db.selectFrom("typed_samples").selectExpr((eb) => {
+  // @ts-expect-error count must reference a column or expression
+  eb.fn.count("missing");
+  // @ts-expect-error position requires a string input
+  eb.fn.position("id", "3");
+  // @ts-expect-error a nullable input cannot produce Nullable(Array(String))
+  eb.fn.splitByChar(":", "nickname");
+  // @ts-expect-error lookup requires an array
+  eb.fn.arrayElement("label", 1);
+  // @ts-expect-error multiIf needs at least one branch
+  eb.fn.multiIf([], "label");
+  // @ts-expect-error tuple entries must reference real columns
+  eb.fn.tuple("label", "missing");
+  return [
+    eb.fn.arrayElement(eb.fn.splitByChar(":", "label"), 1).as("prefix"),
+    eb.fn.arrayElement("scores", -1).as("score"),
+    eb.fn.position("nickname", "x").as("offset_bytes"),
+    eb.fn.tuple("id", "label").as("identity"),
+    eb.fn.multiIf([[eb.fn.isNull("nickname"), "label"]], "nickname").as("display"),
+  ];
+});
+
+function consumeClassified(row: InferResult<typeof classified>) {
+  row.prefix.toUpperCase();
+  row.score.toFixed();
+  row.offset_bytes?.toUpperCase();
+  // @ts-expect-error a nullable input produces a nullable offset
+  row.offset_bytes.toUpperCase();
+  row.identity[0].toFixed();
+  row.identity[1].toUpperCase();
+  // @ts-expect-error tuple members retain their individual types
+  row.identity[0].toUpperCase();
+  // @ts-expect-error fallback is nullable
+  row.display.toUpperCase();
+}
+void consumeClassified;
+
+const latency = db
+  .selectFrom("typed_samples")
+  .selectExpr((eb) => [
+    eb.fn.count("nickname").as("samples"),
+    eb.fn.quantileExactOrNull(0.95, "id").as("p95"),
+  ]);
+function consumeLatency(row: InferResult<typeof latency>) {
+  row.samples.toUpperCase();
+  row.p95?.toFixed();
+  // @ts-expect-error empty input returns null even for a non-nullable column
+  row.p95.toFixed();
+}
+void consumeLatency;
+
+const elapsedTime = db.selectFrom("typed_samples").selectExpr((eb) => {
+  // @ts-expect-error a numeric ID isn't a timestamp
+  eb.fn.toUnixTimestamp64Milli("id");
+  // @ts-expect-error use a supported ClickHouse time unit
+  eb.fn.age("birthday", "created_at", eb.fn.now());
+  const timestamp = eb.fn.toDateTime64("nickname", 3);
+  return [
+    eb.fn.age("year", "created_at", eb.fn.now()).as("years"),
+    eb.fn.age("day", eb.fn.today(), timestamp).as("days"),
+    eb.fn.toUnixTimestamp64Milli(timestamp).as("millis"),
+  ];
+});
+
+({ years: "2", days: null, millis: null }) satisfies InferResult<typeof elapsedTime>;
+// @ts-expect-error non-null inputs produce a non-null age
+({ years: null, days: "1", millis: "0" }) satisfies InferResult<typeof elapsedTime>;
+
 const typeCastQuery = db
   .selectFrom("typed_samples as t")
   .selectExpr((eb) => [

@@ -552,6 +552,79 @@ describe("clickhouse runtime types", () => {
     expect(rows[0]["metrics.score"]).toEqual([10, 5]);
   });
 
+  it("counts present samples and reports null rather than a synthetic p95", async () => {
+    const query = db.selectFrom("typed_samples").selectExpr((eb) => {
+      const sample = eb.fn.nullIf("id", 1);
+      return [
+        eb.fn.count().as("rows_seen"),
+        eb.fn.count(sample).as("samples"),
+        eb.fn.quantileExactOrNull(0.95, sample).as("p95"),
+      ];
+    });
+    const client = getContext().client;
+    expect(await query.execute({ client })).toEqual([{ rows_seen: "2", samples: "1", p95: 2 }]);
+    expect(await query.where("id", "=", 1).execute({ client })).toEqual([
+      { rows_seen: "1", samples: "0", p95: null },
+    ]);
+    expect(await query.where("id", "=", 3).execute({ client })).toEqual([
+      { rows_seen: "0", samples: "0", p95: null },
+    ]);
+  });
+
+  it("binds literal search text and preserves one-based byte offsets and nulls", async () => {
+    const text = "%_'";
+    const query = db
+      .selectFrom("typed_samples")
+      .selectExpr((eb) => [
+        eb.fn.position(eb.val("é%_'"), text).as("offset_bytes"),
+        eb.fn.position("label", "%").as("not_found"),
+        eb.fn.position("nickname", "e").as("nickname_offset"),
+      ])
+      .orderBy("id");
+    expect(query.toSQL().query).not.toContain(text);
+    expect(await query.execute({ client: getContext().client })).toEqual([
+      { offset_bytes: "3", not_found: "0", nickname_offset: null },
+      { offset_bytes: "3", not_found: "0", nickname_offset: "2" },
+    ]);
+  });
+
+  it("classifies rows in priority order and extracts fields from composite IDs", async () => {
+    const query = db
+      .selectFrom("typed_samples")
+      .selectExpr((eb) => {
+        const event = eb.fn.concat(eb.ref("label"), ":", eb.fn.toString("id"));
+        return [
+          eb.fn.tuple("id", "nickname").as("identity"),
+          eb.fn.arrayElement(eb.fn.splitByChar(":", event), 1).as("prefix"),
+          eb.fn.arrayElement("tags", -1).as("last_tag"),
+          eb.fn
+            .multiIf(
+              [
+                [eb.fn.isNull("nickname"), eb.val("missing")],
+                [eb.fn.has("tags", "trial"), eb.val("trial")],
+              ],
+              "nickname",
+            )
+            .as("reason"),
+        ];
+      })
+      .orderBy("id");
+    const compiled = query.toSQL();
+    expect(compiled.query).toContain(
+      "arrayElement(splitByChar({p0:String}, concat(label, {p1:String}, toString(id))), {p2:Int64})",
+    );
+    expect(compiled.params).toMatchObject({ p0: ":", p1: ":", p2: 1 });
+    expect(await query.execute({ client: getContext().client })).toEqual([
+      {
+        identity: [1, null],
+        prefix: "alpha",
+        last_tag: "trial",
+        reason: "missing",
+      },
+      { identity: [2, "bee"], prefix: "beta", last_tag: "", reason: "bee" },
+    ]);
+  });
+
   it("returns structured objects for JSON columns with typed paths", async () => {
     const rows = await buildJsonSamplesQuery().execute({ client: getContext().client });
 
@@ -604,6 +677,26 @@ describe("clickhouse runtime types", () => {
       present: "1",
     } satisfies InferResult<typeof query>;
     expect(await query.execute({ client: getContext().client })).toEqual([expected]);
+  });
+
+  it("counts completed years and preserves millisecond timestamps as Int64 strings", async () => {
+    const query = db
+      .selectFrom("typed_samples")
+      .selectExpr((eb) => [
+        eb.fn
+          .age("year", "created_at", eb.val(param("2026-01-01 10:11:12", "DateTime")))
+          .as("years"),
+        eb.fn.toUnixTimestamp64Milli("created_at").as("epoch_ms"),
+      ])
+      .where("id", "=", 1);
+    expect(query.toSQL()).toEqual({
+      query:
+        "SELECT age('year', created_at, {p0:DateTime}) AS years, toUnixTimestamp64Milli(created_at) AS epoch_ms FROM typed_samples WHERE id = {p1:Int64}",
+      params: { p0: "2026-01-01 10:11:12", p1: 1 },
+    });
+    expect(await query.execute({ client: getContext().client })).toEqual([
+      { years: "0", epoch_ms: String(Date.parse("2025-01-01T10:11:12.123Z")) },
+    ]);
   });
 
   it("returns runtime-honest values for array function helpers", async () => {

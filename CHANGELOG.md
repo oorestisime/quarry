@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `position` for literal search and `count(value)` with `quantileExactOrNull` for nullable measurements.
+- Add `age` and `toUnixTimestamp64Milli` for completed intervals and millisecond timestamps.
+- Add `multiIf`, `tuple`, `splitByChar` and `arrayElement` for classification, composite keys and one-based lookups.
+
 ### Fixed
 
 - Preserve literal backslashes in quoted ClickHouse function arguments and settings.
