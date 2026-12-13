@@ -206,6 +206,7 @@ are documented in the
 - [Task-oriented guides](https://ch-quarry.vercel.app/docs/guides)
 - [API reference](https://ch-quarry.vercel.app/docs/reference)
 - [Design and runtime semantics](https://ch-quarry.vercel.app/docs/concepts)
+- [Catch discarded query changes with Oxlint](https://ch-quarry.vercel.app/docs/guides/oxlint)
 - [Roadmap](https://ch-quarry.vercel.app/docs/roadmap)
 
 The docs source lives in

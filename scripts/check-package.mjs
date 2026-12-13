@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
@@ -49,6 +50,27 @@ try {
     { cwd: temporary, stdio: "inherit" },
   );
   const testDirectory = join(root, "packages/core/test");
+  if (version === "6") {
+    await writeFile(
+      join(temporary, ".oxlintrc.json"),
+      JSON.stringify({
+        jsPlugins: ["quarry/oxlint"],
+        rules: { "quarry/no-discarded-query": "error" },
+      }),
+    );
+    await writeFile(
+      join(temporary, "probe.ts"),
+      `import {createClickHouseDB} from "quarry";
+const query = createClickHouseDB().selectFrom("events");
+query.limit(1);`,
+    );
+    const lint = spawnSync(join(root, "node_modules/.bin/oxlint"), ["-f", "json", "probe.ts"], {
+      cwd: temporary,
+      encoding: "utf8",
+    });
+    assert.equal(lint.status, 1, lint.stderr || lint.stdout);
+    assert.equal(JSON.parse(lint.stdout).diagnostics[0].code, "quarry(no-discarded-query)");
+  }
   const consumerFiles = (await readdir(testDirectory))
     .filter((name) => name.endsWith(".typecheck.ts"))
     .sort();

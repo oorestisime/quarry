@@ -35,6 +35,7 @@
   "sideEffects": false,
   "types": "./dist/index.d.mts",
   "exports": {
+    "./oxlint": "./src/oxlint.mjs",
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
