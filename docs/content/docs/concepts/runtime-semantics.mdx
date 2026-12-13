@@ -84,8 +84,8 @@ exact integer string: converting an already rounded JS number cannot restore it.
 ```ts
 const id = 9223372036854775808n;
 const users = db.selectFrom("users").select("id");
-users.where("id", "=", param(id, "UInt64"));
-users.where("id", "in", param([id], "Array(UInt64)"));
+const byId = users.where("id", "=", param(id, "UInt64"));
+const byIds = users.where("id", "in", param([id], "Array(UInt64)"));
 ```
 
 In the unreleased build, out-of-range integer parameters and unsafe JS numbers
