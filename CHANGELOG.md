@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve literal backslashes in quoted ClickHouse function arguments and settings.
 - Reject undeclared CLI flags before introspection can overwrite a schema.
 - Bind arrays of integer strings and bigints as exact ClickHouse array text. Plain numeric arrays keep their existing representation.
 - Pass range dictionary lookup arguments in ClickHouse order in `dictGetOrDefault`.

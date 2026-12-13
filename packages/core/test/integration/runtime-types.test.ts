@@ -524,6 +524,15 @@ describe("clickhouse runtime types", () => {
     await stopClickHouse(context);
   });
 
+  it("preserves literal backslashes and quotes in date formats", async () => {
+    const rows = await db
+      .selectFrom("typed_samples")
+      .selectExpr((eb) => [eb.fn.formatDateTime("created_at", "%Y\\notes 'UTC'").as("label")])
+      .where("id", "=", 1)
+      .execute({ client: getContext().client });
+    expect(rows).toEqual([{ label: "2025\\notes 'UTC'" }]);
+  });
+
   it("returns raw JSONEachRow-compatible values for awkward ClickHouse types", async () => {
     const rows = await buildTypedSamplesQuery().execute({ client: getContext().client });
 
