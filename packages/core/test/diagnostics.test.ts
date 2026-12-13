@@ -206,6 +206,64 @@ describe("ClickHouse semantics", () => {
   });
 });
 
+describe("introspected schema", () => {
+  const table = {
+    name: "users",
+    engine: "ReplacingMergeTree",
+    sortingKey: ["id"],
+    columns: [
+      { name: "id", type: "UInt64" },
+      { name: "deleted", type: "UInt8" },
+      { name: "label", type: "LowCardinality(Nullable(String))" },
+      { name: "attrs", type: "Map(String, String)" },
+      { name: "tags", type: "Array(String)" },
+      { name: "doc", type: "JSON(max_dynamic_paths=64, key String)" },
+    ],
+  };
+  const schema = { version: 1, database: "analytics", tables: [table] };
+  const checker = createChecker({ schema, settings });
+
+  it("resolves the selected database and known keys conservatively", () => {
+    for (const name of ["users", "analytics.users"]) {
+      expect(checker.checkSql(`SELECT * FROM ${name} FINAL PREWHERE deleted=0`)).toMatchObject([
+        { rule: "prewhere-before-final" },
+      ]);
+      expect(checker.checkSql(`SELECT * FROM ${name} FINAL PREWHERE id=1`)).toEqual([]);
+      expect(checker.checkSql(`SELECT attrs['active'] IS NULL FROM ${name}`)).toMatchObject([
+        { rule: "map-missing-default" },
+      ]);
+    }
+    expect(checker.checkSql("SELECT tags[2] IS NULL FROM staging.users")).toEqual([]);
+    expect(
+      checker.checkSql("WITH users AS (SELECT tags FROM other) SELECT tags[2] IS NULL FROM users"),
+    ).toEqual([]);
+    expect(
+      checker.checkSql(
+        "WITH users AS (SELECT tags FROM other) SELECT tags[2] IS NULL FROM analytics.users",
+      ),
+    ).toMatchObject([{ rule: "array-missing-default" }]);
+    expect(checker.checkSql(join + "u.label IS NULL")).toMatchObject([
+      { rule: "nullable-join-payload" },
+    ]);
+    expect(checker.checkSql(join + "u.tags IS NULL SETTINGS join_use_nulls=1")).toMatchObject([
+      { rule: "outer-join-collection" },
+    ]);
+  });
+
+  it("rejects ambiguous, corrupt or incompatible metadata", () => {
+    expect(() => createChecker({ schema, ddl })).toThrow(/either/);
+    for (const invalid of [
+      { ...schema, version: 2 },
+      { ...schema, tables: [] },
+      { ...schema, tables: [table, table] },
+      { ...schema, tables: [{ ...table, sortingKey: ["unknown"] }] },
+      { ...schema, tables: [{ ...table, columns: [...table.columns, table.columns[0]] }] },
+      { ...schema, tables: [{ ...table, columns: [{ name: "id", type: "UInt64, extra UInt8" }] }] },
+    ])
+      expect(() => createChecker({ schema: invalid })).toThrow();
+  });
+});
+
 describe("Quarry execution context", () => {
   const checker = createChecker({ ddl });
   const db = createClickHouseDB<{

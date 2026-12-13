@@ -117,6 +117,12 @@ export interface DB extends Tables, Views, Dictionaries {}
 
 ## Useful options
 
+In the source preview, add `--schema quarry.schema.json` to generate an
+offline snapshot for [query diagnostics](/docs/guides/diagnostics) alongside
+the TypeScript module. The equivalent config key is `schema`. The snapshot
+uses the same object filters but records ClickHouse types before TypeScript
+overrides. Refresh it whenever you regenerate your DB types.
+
 Use `--tablesOnly` when you want to bootstrap table metadata first and deal with
 views later.
 

@@ -6,6 +6,7 @@ import { createChecker, type Diagnostic } from "../../core/src/diagnostics";
 
 const options = {
   ddl: { type: "string", description: "File of current CREATE TABLE statements." },
+  schema: { type: "string", description: "JSON snapshot from quarry introspect --schema." },
   "join-use-nulls": { type: "string", description: "Known join_use_nulls setting (0 or 1)." },
   "transform-null-in": { type: "string", description: "Known transform_null_in setting (0 or 1)." },
   final: { type: "string", description: "Known final setting (0 or 1)." },
@@ -55,7 +56,9 @@ function check(rawArgs: string[]): FileResult[] {
   // citty builds the help page but accepts unknown flags. A misspelled setting
   // must not silently disable the corresponding rules.
   const { values, positionals } = parseArgs({ args: rawArgs, options, allowPositionals: true });
-  const { ddl, advice, json: _json, ...flags } = values;
+  const { ddl, schema, advice, json: _json, ...flags } = values;
+  if (schema !== undefined && ddl !== undefined)
+    throw new Error("Choose either --schema or --ddl.");
   const settings: Record<string, number> = {};
   for (const [key, value] of Object.entries(flags)) {
     if (value !== "0" && value !== "1") throw new Error(`--${key} needs 0 or 1.`);
@@ -63,6 +66,7 @@ function check(rawArgs: string[]): FileResult[] {
   }
   const checker = createChecker({
     ddl: ddl === undefined ? undefined : readFileSync(ddl, "utf8"),
+    schema: schema === undefined ? undefined : JSON.parse(readFileSync(schema, "utf8")),
     settings,
   });
   return files(positionals, ddl).map((file) => {
@@ -107,7 +111,7 @@ export const checkCommand = defineCommand({
     if (checked.length) {
       const total = checked.reduce((sum, result) => sum + result.findings.length, 0);
       console.log(
-        `Checked ${checked.length} input(s), ${total} finding(s).${args.ddl ? "" : " Schema checks skipped without --ddl."}`,
+        `Checked ${checked.length} input(s), ${total} finding(s).${args.ddl || args.schema ? "" : " Schema checks skipped without --schema or --ddl."}`,
       );
     }
   },

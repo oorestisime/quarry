@@ -1,21 +1,15 @@
 import {
-  parse,
-  ParseError,
   type ASTNode,
-  type ASTNodeTypeMap,
   type Expression,
   type FunctionNode,
   type SelectQueryNode,
-  type Statement,
   type TableIdentifierNode,
   type TablesInSelectQueryElementNode,
 } from "@clickhouse/parser";
 import type { ClickHouseSettings } from "../client";
 import { checkConversion, constant } from "./conversions";
+import { statements, type Column, type Table, type Tables } from "./schema";
 
-type Table = ASTNodeTypeMap["CreateQuery"];
-type Column = ASTNodeTypeMap["ColumnDeclaration"];
-type Tables = Map<string, Table>;
 type Lookup = (source?: TableIdentifierNode) => Table | undefined;
 type ResolveColumn = (expr?: Expression) => Column | undefined;
 type Setting = (key: string, fallback?: number) => unknown;
@@ -35,42 +29,6 @@ export type Report = (
   message: string,
   severity?: Diagnostic["severity"],
 ) => void;
-
-function statements(sql: string, input: string): Statement[] {
-  try {
-    return parse(sql);
-  } catch (error) {
-    if (!(error instanceof ParseError)) throw error;
-    const { line, column } = error.location.start;
-    throw new Error(
-      `Could not parse ${input} at ${line}:${column}. Check the syntax or unsupported ClickHouse features.`,
-      { cause: error },
-    );
-  }
-}
-
-// Keep physical facts optional. Unknown, shadowed or derived sources are not evidence.
-export function catalog(ddl?: string): Tables {
-  const tables: Tables = new Map();
-  if (ddl === undefined) return tables;
-  for (const statement of statements(ddl, "DDL")) {
-    if (
-      statement.type !== "CreateQuery" ||
-      !statement.table ||
-      !statement.columns_list?.columns?.length ||
-      statement.is_ordinary_view ||
-      statement.is_materialized_view ||
-      statement.is_dictionary
-    ) {
-      throw new Error("Provide current CREATE TABLE statements with explicit columns.");
-    }
-    const name = JSON.stringify([statement.database?.name, statement.table.name]);
-    if (tables.has(name)) throw new Error(`Duplicate definition for ${statement.table.name}.`);
-    tables.set(name, statement);
-  }
-  if (!tables.size) throw new Error("No CREATE TABLE statements in DDL.");
-  return tables;
-}
 
 function* nodes(value: unknown, localScopeOnly = false): Generator<ASTNode> {
   if (!value || typeof value !== "object") return;
@@ -275,7 +233,8 @@ export function inspect(
           [...(query.with ?? []), ...query.select].some((x) => "alias" in x && x.alias === ref.name)
         )
           return;
-        return table.columns_list?.columns?.find((c) => c.name === parts.at(-1));
+        const name = parts.at(-1);
+        return typeof name === "string" ? table.columns.get(name) : undefined;
       };
       // Subtotals can turn a non-nullable grouping key into NULL in SELECT/HAVING.
       const subtotals =
@@ -294,7 +253,7 @@ export function inspect(
       if (
         sources.length === 1 &&
         table &&
-        /^(Replicated)?ReplacingMergeTree$/.test(table.storage?.engine?.name ?? "")
+        /^(Replicated|Shared)?ReplacingMergeTree$/.test(table.engine ?? "")
       ) {
         checkReplacing(query, table, !!main?.final, column, setting, report);
       }
@@ -511,13 +470,12 @@ function checkReplacing(
     (explicitFinal || on(finalSetting)) &&
     off(setting("apply_prewhere_after_final", 0))
   ) {
-    const order = table.storage?.order_by;
-    const keys = order?.type === "Function" && order.name === "tuple" ? order.arguments : [order];
-    if (keys.every((k) => k?.type === "Identifier")) {
+    const keys = table.sortingKey;
+    if (keys) {
       for (const ref of nodes(query.prewhere, true)) {
         if (ref.type !== "Identifier") continue;
         const name = column(ref)?.name;
-        if (!name || keys.some((k) => k.name === name)) continue;
+        if (!name || keys.includes(name)) continue;
         report(
           "prewhere-before-final",
           ref,
@@ -545,7 +503,7 @@ function checkLeftJoin(
   )
     return;
   const right = source.table_expression?.database_and_table_name;
-  const columns = lookup(right)?.columns_list?.columns;
+  const columns = lookup(right)?.columns;
   if (!right || !columns) return;
   for (const predicate of nodes([query.where, ...projections], true)) {
     if (predicate.type !== "Function") continue;
@@ -553,7 +511,7 @@ function checkLeftJoin(
     if (ref?.type !== "Identifier" || ref.name_parts?.length !== 2) continue;
     const [alias, name] = ref.name_parts;
     if (alias !== (right.alias ?? right.name)) continue;
-    const field = columns.find((c) => c.name === name);
+    const field = typeof name === "string" ? columns.get(name) : undefined;
     const type = dataType(field?.data_type);
     if (!field || !type) continue;
     if (

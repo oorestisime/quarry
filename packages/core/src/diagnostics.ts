@@ -1,14 +1,18 @@
 import type { SelectQueryNode } from "./ast/query";
 import type { ClickHouseSettings } from "./client";
 import type { CompiledQuery } from "./compiler/query-compiler";
-import { catalog, inspect, type Diagnostic } from "./diagnostics/inspect";
+import { inspect, type Diagnostic } from "./diagnostics/inspect";
+import { catalog, type DiagnosticSchema } from "./diagnostics/schema";
 import { resultSettings } from "./query/result-settings";
 
 export type { Diagnostic } from "./diagnostics/inspect";
+export type { DiagnosticSchema } from "./diagnostics/schema";
 
 export interface CheckerOptions {
   /** Current CREATE TABLE statements, not migration history. */
   ddl?: string;
+  /** Snapshot generated alongside DB types by `quarry introspect --schema`. */
+  schema?: DiagnosticSchema;
   /** Known request settings. SQL SETTINGS clauses take precedence. */
   settings?: ClickHouseSettings;
 }
@@ -21,8 +25,8 @@ export interface QueryChecker {
 }
 
 /** Parse the schema once. Invalid input throws rather than returning a clean result. */
-export function createChecker({ ddl, settings }: CheckerOptions = {}): QueryChecker {
-  const tables = catalog(ddl);
+export function createChecker({ ddl, schema, settings }: CheckerOptions = {}): QueryChecker {
+  const tables = catalog(ddl, schema);
   return {
     checkSql(sql, params) {
       return inspect(sql, tables, settings, params);

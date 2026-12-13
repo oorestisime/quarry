@@ -76,7 +76,8 @@ echo "SELECT count(status = 'active') FROM users" | node packages/cli/dist/index
 ```
 
 Quarry suggests `countIf(status = 'active')`. The offline checker also accepts
-SQL files and directories. Supply `--ddl tables.sql` for schema-aware checks.
+SQL files and directories. Add `--schema quarry.schema.json` to `quarry introspect`
+and `quarry check` to reuse physical schema metadata offline, or pass `--ddl tables.sql`.
 The [diagnostics guide](https://github.com/oorestisime/quarry/blob/main/docs/content/docs/guides/diagnostics.mdx)
 shows how to check a builder with its actual join settings and bindings.
 
