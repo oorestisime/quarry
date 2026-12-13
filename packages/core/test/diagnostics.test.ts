@@ -268,6 +268,8 @@ describe("introspected schema", () => {
   });
 
   it("rejects ambiguous, corrupt or incompatible metadata", () => {
+    const broken = { ...table, columns: [{ name: "id", type: "Array(" }] };
+    expect(() => createChecker({ schema: { ...schema, tables: [broken] } })).toThrow(/users\.id/);
     expect(() => createChecker({ schema, ddl })).toThrow(/either/);
     for (const invalid of [
       { ...schema, version: 2 },

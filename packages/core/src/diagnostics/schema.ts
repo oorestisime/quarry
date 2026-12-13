@@ -92,8 +92,18 @@ function snapshotCatalog(schema: DiagnosticSchema): Tables {
     for (const column of entry.columns) {
       if (!validName(column?.name) || !validName(column.type) || columns.has(column.name))
         throw new Error(`Invalid or duplicate column in ${name}.`);
-      const type = types.get(column.type) ?? parseType(column.type);
-      types.set(column.type, type);
+      let type = types.get(column.type);
+      if (!type) {
+        try {
+          type = parseType(column.type);
+        } catch (cause) {
+          throw new Error(
+            `Invalid snapshot type for ${name}.${column.name}: ${cause instanceof Error ? cause.message : String(cause)}`,
+            { cause },
+          );
+        }
+        types.set(column.type, type);
+      }
       columns.set(column.name, { name: column.name, data_type: type });
     }
     if (

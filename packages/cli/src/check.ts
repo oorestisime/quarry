@@ -41,7 +41,7 @@ function files(paths: string[], ddl?: string): string[] {
       continue;
     }
     const matches = readdirSync(path, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
+      .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith(".sql"))
       .map((entry) => join(entry.parentPath, entry.name))
       .filter((file) => !ddl || resolve(file) !== resolve(ddl))
       .sort();
@@ -82,6 +82,7 @@ function check(rawArgs: string[]): FileResult[] {
   });
   return files(positionals, ddl).map((file) => {
     try {
+      if (file !== "-" && !statSync(file).isFile()) throw new Error("Expected a regular SQL file.");
       const sql = readFileSync(file === "-" ? 0 : file, "utf8");
       const findings = checker.checkSql(sql).filter((hit) => advice || hit.severity === "warning");
       return { file, findings };

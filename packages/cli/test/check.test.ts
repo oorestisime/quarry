@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,6 +53,24 @@ describe("quarry check", () => {
       expect(JSON.parse(result.stdout)).toMatchObject([
         { file: invalid, error: expect.stringContaining("parse SQL"), findings: [] },
         { file: query, findings: [{ rule: "default-filled-left-join" }] },
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("checks linked SQL files and reports broken links as unchecked", () => {
+    const directory = mkdtempSync(join(tmpdir(), "quarry-links-"));
+    try {
+      const link = join(directory, "link.sql");
+      writeFileSync(join(directory, "shared"), "SELECT count(id=1) FROM events");
+      symlinkSync("shared", link);
+      symlinkSync("missing", join(directory, "broken.sql"));
+      const result = check([directory, "--json"]);
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stdout)).toMatchObject([
+        { error: expect.any(String) },
+        { file: link, findings: [{ rule: "count-predicate" }] },
       ]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
