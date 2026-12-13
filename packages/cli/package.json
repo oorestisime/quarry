@@ -1,6 +1,6 @@
 {
   "name": "@oorestisime/quarry-cli",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": false,
   "description": "ClickHouse query diagnostics and DB type introspection for Quarry.",
   "keywords": [

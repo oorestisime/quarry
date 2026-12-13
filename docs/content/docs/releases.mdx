@@ -1,29 +1,61 @@
 ---
 title: Versions and upgrading
-description: Use Quarry 0.10.0 and migrate queries from 0.9.x.
+description: Use Quarry 0.11.0 and migrate queries from 0.10.0 or 0.9.x.
 ---
 
 ## Which version do these docs describe?
 
-These docs target **Quarry 0.10.0** and **@oorestisime/quarry-cli 0.10.0**.
-Use the matching packages and `v0.10.0` example checkout when following a guide.
-
-**Source previews:** the [SQL checker](/docs/guides/diagnostics), schema snapshots,
-[Oxlint rule](/docs/guides/oxlint) and [Effect bindings](/docs/guides/effect)
-are on [main](https://github.com/oorestisime/quarry/tree/main). They are not in
-the 0.10.0 npm packages or Git tag.
+These docs target **Quarry 0.11.0** and **@oorestisime/quarry-cli 0.11.0**.
+Use the matching packages and `v0.11.0` example checkout when following a guide.
 
 <ReleaseStatus />
 
 - **Trying Quarry end to end:** follow the [quickstart](/docs/guides/getting-started)
   for a seeded database, schema generation, and an analytics endpoint.
 - **Installing in your application:** follow [Add to an existing project](/docs/guides/existing-project).
-- **Upgrading from 0.9.x:** apply the migration notes below. The
-  [0.9.1 documentation](https://github.com/oorestisime/quarry/tree/v0.9.1/docs/content/docs)
-  remains available at its release tag.
+- **Upgrading:** start with the changes below. From 0.9.x, also apply the
+  [earlier migration notes](#upgrade-from-09x).
 - **Checking your installation:** run `npm ls quarry` or `pnpm why quarry`.
-  See the [0.10.0 changelog](https://github.com/oorestisime/quarry/blob/v0.10.0/CHANGELOG.md)
+  See the [0.11.0 changelog](https://github.com/oorestisime/quarry/blob/v0.11.0/CHANGELOG.md)
   for the complete release changes.
+
+## Changes in 0.11.0
+
+- [Check existing SQL](/docs/guides/diagnostics) with `quarry check`. The CLI
+  includes the parser. Add `--schema` to introspection to save a snapshot for offline checks.
+- Use `quarry/diagnostics` in an application with `@clickhouse/parser@0.3.0`.
+  The normal builder import does not require the parser.
+- Catch discarded query changes with [Oxlint](/docs/guides/oxlint) or run
+  queries with [Effect 3 or 4](/docs/guides/effect). Both integrations are opt-in.
+- Use [typed expressions](/docs/reference/expressions) for literal search,
+  composite keys, conditional branches, exact percentiles and timestamp conversions.
+
+## Upgrade from 0.10.0
+
+```bash
+npm install quarry@0.11.0
+npm install --save-dev @oorestisime/quarry-cli@0.11.0
+```
+
+Run your type checks and review these changes:
+
+- **Nullable results:** handle `null` for nullable casts, `avg`, `avgIf`,
+  numeric `quantile`, sums over nullable inputs, and `argMin`/`argMax` with
+  nullable ordering keys. Remove overrides that set `output_format_json_quote_denormals` to 1.
+- **Expressions:** correct mismatched types in references, predicates and
+  aliases. Pass a nonempty tuple to `eb.and()` or `eb.or()`; skip the group
+  when there are no conditions.
+- **Bindings:** unsafe numbers and out-of-range integers now throw during
+  compilation. For large unsigned IDs use `param("18446744073709551615", "UInt64")`.
+  Inferred JavaScript dates preserve UTC milliseconds; use an explicit
+  `DateTime` parameter if your query requires second precision.
+- **Custom clients:** support both `JSONEachRow` and `JSON` in `query()` for
+  rows and totals. The official client already does this. INSERT SELECT now
+  enforces the SELECT's join settings, including inherited client settings.
+- **Introspection:** remove unknown flags, which now fail before writing.
+  Regenerate types and review native `JSON` columns and renamed interfaces
+  where generated names previously collided. Generated-column metadata still
+  requires core 0.10.0 or newer; use 0.11.0 for the diagnostics API.
 
 ## Changes in 0.10.0
 
@@ -74,22 +106,22 @@ when you need a different output representation.
 
 ### Regenerate schema types with the matching CLI
 
-Use **@oorestisime/quarry-cli 0.10.0** with **quarry 0.10.0**. The CLI emits
+Use **@oorestisime/quarry-cli 0.11.0** with **quarry 0.11.0**. The CLI emits
 `Generated` and `GeneratedAlways` metadata, which requires Quarry 0.10.0 or
 newer. Review the generated diff and run your application's type checks;
 defaulted and non-writable columns have different insert requirements.
 
 ```bash
-npm install quarry@0.10.0 @clickhouse/client
-npx @oorestisime/quarry-cli@0.10.0 introspect --config quarry.introspect.json
+npm install quarry@0.11.0 @clickhouse/client
+npx @oorestisime/quarry-cli@0.11.0 introspect --config quarry.introspect.json
 ```
 
 ## Package rename
 
 Starting with 0.9.0, the core package is `quarry`. The scoped package
 `@oorestisime/quarry@0.8.1` is a compatibility wrapper pinned to Quarry 0.9.0;
-it does not upgrade you to 0.10.0. Replace the scoped dependency with
-`quarry@0.10.0` and update core imports to `quarry` when migrating.
+it does not upgrade you to 0.11.0. Replace the scoped dependency with
+`quarry@0.11.0` and update core imports to `quarry` when migrating.
 The CLI is still named `@oorestisime/quarry-cli`.
 
 ## Compatibility policy

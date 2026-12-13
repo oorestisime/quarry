@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-13
+
 ### Added
 
+- Check existing ClickHouse SELECTs offline with `quarry check`. The CLI accepts files, directories and stdin, reports warnings separately from unchecked input, and supports `--json` and opt-in `--advice`. [Try the checker in your browser](https://ch-quarry.vercel.app/#check).
+- Generate a reusable physical schema snapshot with `quarry introspect --schema`. Check SQL or typed builders with `createChecker` from `quarry/diagnostics` and the optional `@clickhouse/parser@0.3.0` peer.
+- Catch discarded immutable builder changes with the opt-in `quarry/oxlint` plugin.
+- Run queries, inserts and streams with typed failures and interruption through `quarry/effect` using Effect 3 or 4.
 - Add `position` for literal search and `count(value)` with `quantileExactOrNull` for nullable measurements.
 - Add `age` and `toUnixTimestamp64Milli` for completed intervals and millisecond timestamps.
 - Add `multiIf`, `tuple`, `splitByChar` and `arrayElement` for classification, composite keys and one-based lookups.
@@ -26,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use `quarry` and `@oorestisime/quarry-cli` 0.11.0 together. Generated `Generated` / `GeneratedAlways` types still require core 0.10.0 or newer. The legacy compatibility wrapper stays pinned to 0.9.0. See the [upgrade guide](https://ch-quarry.vercel.app/docs/releases).
 - **Type correction:** `sum` and `sumIf` include `null` for nullable inputs. `argMin` and `argMax` also include `null` for nullable ordering keys. Handle a missing result when all contributing values or keys are null.
 - Reject out-of-range integer parameters and unsafe JS numbers bound to integers instead of silently wrapping or rounding. For unsigned IDs above the signed 64-bit range, use `param(id, "UInt64")` with a bigint or an exact integer string.
 - **Breaking:** Quarry's independent client interface now describes both `JSONEachRow` and `JSON` query results, so totals execution no longer bypasses the client contract. The official client remains compatible; explicitly typed custom query implementations must support both formats. Insert and command methods remain optional, with no new driver or Node type dependencies.
@@ -125,7 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FINAL`, `PREWHERE`, `GROUP BY`, and `HAVING`.
 - `toSQL()` and `execute()`.
 
-[Unreleased]: https://github.com/oorestisime/quarry/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/oorestisime/quarry/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/oorestisime/quarry/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/oorestisime/quarry/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/oorestisime/quarry/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/oorestisime/quarry/compare/v0.8.0...v0.9.0

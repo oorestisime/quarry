@@ -33,7 +33,7 @@
     "lint": "pnpm --filter quarry lint && pnpm --filter @oorestisime/quarry-cli lint",
     "lint:fix": "pnpm --filter quarry lint:fix && pnpm --filter @oorestisime/quarry-cli lint:fix",
     "publish:core": "pnpm --filter quarry publish",
-    "release:check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:native && pnpm test && pnpm test:integration && pnpm test:diagnostics && pnpm build:cli && pnpm test:compat && pnpm test:package && pnpm test:release-packages && pnpm test:performance && pnpm typecheck:docs && pnpm --dir docs build",
+    "release:check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:native && pnpm test && pnpm test:integration && pnpm test:diagnostics && pnpm build:cli && pnpm test:compat && pnpm test:package && pnpm test:release-packages && pnpm test:performance && pnpm --dir docs build && pnpm typecheck:docs",
     "test": "pnpm --filter quarry test && pnpm --filter @oorestisime/quarry-cli test",
     "test:compat": "pnpm build && pnpm --filter @oorestisime/quarry test",
     "test:coverage": "pnpm --filter quarry test:coverage",

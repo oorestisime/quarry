@@ -10,28 +10,24 @@ of your own. The browser checks SQL locally without a schema or connection.
 
 ## Check existing SQL
 
-This is a source preview. The published 0.10.0 CLI does not have `check`.
-With Node 22 or 24, pnpm 10 and a Bash or Zsh shell, build it from `main`:
+With Node 22 or 24, install the CLI in your project. It includes the parser
+and works without the TypeScript builder.
+
+<ReleaseStatus />
 
 ```bash
-git clone --depth 1 https://github.com/oorestisime/quarry.git
-cd quarry
-pnpm install --frozen-lockfile
-pnpm build:cli
-QUARRY_CLI="$PWD/packages/cli/dist/index.mjs"
-quarry() { node "$QUARRY_CLI" "$@"; }
-echo "SELECT count(event_type = 'purchase') FROM events WHERE tenant_id = 1" | quarry check -
+npm install --save-dev @oorestisime/quarry-cli@0.11.0
+echo "SELECT count(event_type = 'purchase') FROM events WHERE tenant_id = 1" | npx quarry check -
 ```
 
 Expect a `count-predicate` warning and exit code 1. Change `count` to `countIf`
-and the command exits 0. The CLI includes the parser. In the same shell, move
-to your project and check one file or a directory of `.sql` files recursively:
+and the command exits 0. Check one file or a directory of `.sql` files recursively:
 
 ```bash
-quarry check query.sql
-quarry check queries/ --schema quarry.schema.json --join-use-nulls 0
-quarry check queries/ --ddl tables.sql --join-use-nulls 0 --advice
-quarry check queries/ --json
+npx quarry check query.sql
+npx quarry check queries/ --schema quarry.schema.json --join-use-nulls 0
+npx quarry check queries/ --ddl tables.sql --join-use-nulls 0 --advice
+npx quarry check queries/ --json
 ```
 
 Each input can contain multiple `SELECT` statements, including `WITH` and
@@ -51,12 +47,12 @@ one-based `line` and `column`, a `message` with a suggested fix, and a ClickHous
 
 If you're already [generating DB types](/docs/guides/introspection), add
 `--schema quarry.schema.json` to the same command or set `"schema": "quarry.schema.json"`
-in the introspection config. The source preview writes both outputs from the
+in the introspection config. The CLI writes both outputs from the
 same metadata:
 
 ```bash
-quarry introspect --database analytics --out src/db.ts --schema quarry.schema.json
-quarry check queries/ --schema quarry.schema.json --join-use-nulls 0
+npx quarry introspect --database analytics --out src/db.ts --schema quarry.schema.json
+npx quarry check queries/ --schema quarry.schema.json --join-use-nulls 0
 ```
 
 Only introspection needs a ClickHouse connection. The snapshot contains the
@@ -108,7 +104,7 @@ LEFT ANTI JOIN users AS u ON e.user_id = u.id
 
 ## Check a builder or a parameterized request
 
-For applications using this preview of `quarry`, install the optional peer
+For applications using `quarry` 0.11.0, install the optional peer
 `@clickhouse/parser@0.3.0` to import `quarry/diagnostics`. The normal builder
 import doesn't load the parser. Checking is explicit and never executes SQL.
 

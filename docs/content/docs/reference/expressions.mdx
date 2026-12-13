@@ -225,7 +225,7 @@ inputs. Numeric `quantile` returns `number | null` for the same empty-input reas
 | `eb.fn.max(value)`                  | `Expression<T>`                  | Maximum. Return type matches the input column type.               |
 | `eb.fn.quantile(level, value)`      | `Expression<number \| null>`     | Approximate numeric quantile; empty input is `null`. `level` must be between `0` and `1`. |
 
-**Nullable aggregate inputs (unreleased):** `sum` and `sumIf` can return `null`
+**Nullable aggregate inputs:** `sum` and `sumIf` can return `null`
 when the value is nullable and no non-null values contribute. `argMin` and
 `argMax` skip null ordering keys. If all keys are null, even a non-nullable
 value column can produce `null`. Check the result before using it.
@@ -248,7 +248,7 @@ value column can produce `null`. Check the result before using it.
 | `eb.fn.argMin(value, by)` | `Expression<T>`      | Returns `value` from the row where `by` is smallest.                  |
 | `eb.fn.argMax(value, by)` | `Expression<T>`      | Returns `value` from the row where `by` is largest.                   |
 
-#### Exact percentiles with missing data (unreleased)
+#### Exact percentiles with missing data
 
 `count()` counts rows. `count(value)` counts only non-null samples.
 `quantileExactOrNull(level, value)` keeps the input's result type and returns
@@ -368,7 +368,7 @@ diffs, relative offsets, and compact integer date keys.
 | `eb.fn.toYYYYMM(value)`                | `Expression<number>` | Compact `UInt32` year/month key.                               |
 | `eb.fn.toYYYYMMDD(value)`              | `Expression<number>` | Compact `UInt32` year/month/day key.                           |
 
-**Unreleased:** `eb.fn.age(unit, start, end)` counts completed units, unlike
+`eb.fn.age(unit, start, end)` counts completed units, unlike
 `dateDiff`, which counts boundaries. Use `age("year", "birth_date", eb.fn.today())`
 for birthdays. `eb.fn.toUnixTimestamp64Milli(value)` converts a `DateTime64`
 to epoch milliseconds. ClickHouse requires `DateTime64`, even though `DateTime`
@@ -469,7 +469,7 @@ db
   ]);
 ```
 
-**Unreleased:** `eb.fn.multiIf(branches, fallback)` takes one or more `[condition, result]`
+`eb.fn.multiIf(branches, fallback)` takes one or more `[condition, result]`
 pairs. The first true condition wins; a null condition is treated as false.
 Use `eb.val()` for literal labels. ClickHouse must be able to convert all
 results to a common type.
@@ -504,11 +504,11 @@ db
 
 ### Array helpers
 
-**Unreleased:** `eb.fn.tuple(...values)` preserves each position's type, including nullable
+`eb.fn.tuple(...values)` preserves each position's type, including nullable
 members. Use it for composite keys, e.g.
 `eb.fn.uniqExact(eb.fn.tuple("tenant_id", "user_id"))`.
 
-**Unreleased:** `eb.fn.splitByChar(separator, value)` takes a single-byte separator and a
+`eb.fn.splitByChar(separator, value)` takes a single-byte separator and a
 non-null string column or expression. Use `ifNull` first for nullable strings.
 `arrayElement` uses one-based positions; negative indices count from the end.
 An out-of-range index returns the element type's default (`""` for `String`).
@@ -545,7 +545,7 @@ db
 
 ### String helpers
 
-**Unreleased:** `eb.fn.position("route", text)` binds `text` as a literal
+`eb.fn.position("route", text)` binds `text` as a literal
 substring. Unlike `like`, `%` and `_` have no special meaning. The result is a
 one-based byte offset as a `UInt64` string, `"0"` for no match, or `null` for
 a null input.
