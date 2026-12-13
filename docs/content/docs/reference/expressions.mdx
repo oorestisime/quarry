@@ -225,6 +225,11 @@ inputs. Numeric `quantile` returns `number | null` for the same empty-input reas
 | `eb.fn.max(value)`                  | `Expression<T>`                  | Maximum. Return type matches the input column type.               |
 | `eb.fn.quantile(level, value)`      | `Expression<number \| null>`     | Approximate numeric quantile; empty input is `null`. `level` must be between `0` and `1`. |
 
+**Nullable aggregate inputs (unreleased):** `sum` and `sumIf` can return `null`
+when the value is nullable and no non-null values contribute. `argMin` and
+`argMax` skip null ordering keys. If all keys are null, even a non-nullable
+value column can produce `null`. Check the result before using it.
+
 #### Distinct
 
 | Helper                                  | Returns              | Notes                                                   |

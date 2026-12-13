@@ -223,6 +223,17 @@ type ResolveStringValueInput<Value> =
 
 type MaybeNullable<Result, Output> = null extends Result ? Output | null : Output;
 
+type SumResult<Scope extends ScopeMap, Value extends ValueInput<Scope>> = MaybeNullable<
+  ResolveValueInput<Scope, Value>,
+  number | string
+>;
+
+type ExtremumResult<
+  Scope extends ScopeMap,
+  Value extends ValueInput<Scope>,
+  By extends ValueInput<Scope>,
+> = MaybeNullable<ResolveValueInput<Scope, By>, ResolveValueInput<Scope, Value>>;
+
 type CastExpression<Scope extends ScopeMap, Value, Output, Where = Output> = Expression<
   MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, Output>,
   MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, Where>
@@ -273,8 +284,11 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     column: ColumnRef<Scope> | Expression<unknown>,
     key: string,
   ): Expression<string>;
-  sum(value: ValueInput<Scope>): Expression<number | string>;
-  sumIf(value: ValueInput<Scope>, condition: Expression<unknown>): Expression<number | string>;
+  sum<Value extends ValueInput<Scope>>(value: Value): Expression<SumResult<Scope, Value>>;
+  sumIf<Value extends ValueInput<Scope>>(
+    value: Value,
+    condition: Expression<unknown>,
+  ): Expression<SumResult<Scope, Value>>;
   avg(value: ValueInput<Scope>): Expression<number | null>;
   avgIf(value: ValueInput<Scope>, condition: Expression<unknown>): Expression<number | null>;
   min<Value extends ValueInput<Scope>>(value: Value): Expression<ResolveValueInput<Scope, Value>>;
@@ -292,14 +306,14 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   anyLast<Value extends ValueInput<Scope>>(
     value: Value,
   ): Expression<ResolveValueInput<Scope, Value>>;
-  argMin<Value extends ValueInput<Scope>>(
+  argMin<Value extends ValueInput<Scope>, By extends ValueInput<Scope> = ValueInput<Scope>>(
     value: Value,
-    by: ValueInput<Scope>,
-  ): Expression<ResolveValueInput<Scope, Value>>;
-  argMax<Value extends ValueInput<Scope>>(
+    by: By,
+  ): Expression<ExtremumResult<Scope, Value, By>>;
+  argMax<Value extends ValueInput<Scope>, By extends ValueInput<Scope> = ValueInput<Scope>>(
     value: Value,
-    by: ValueInput<Scope>,
-  ): Expression<ResolveValueInput<Scope, Value>>;
+    by: By,
+  ): Expression<ExtremumResult<Scope, Value, By>>;
   quantile(level: number, value: ValueInput<Scope>): Expression<number | null>;
   toInt32<Value extends ExpressionInput<Scope>>(value: Value): CastExpression<Scope, Value, number>;
   toInt64<Value extends ExpressionInput<Scope>>(
@@ -555,10 +569,10 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         [this.toExpr(column), this.toStringLiteral(key)],
         "String",
       ),
-    sum: (value: ValueInput<Scope>) =>
-      this.callFunction<number | string>("sum", [this.toExpr(value)]),
-    sumIf: (value: ValueInput<Scope>, condition: Expression<unknown>) =>
-      this.callFunction<number | string>("sumIf", [this.toExpr(value), condition.node]),
+    sum: <Value extends ValueInput<Scope>>(value: Value) =>
+      this.callFunction<SumResult<Scope, Value>>("sum", [this.toExpr(value)]),
+    sumIf: <Value extends ValueInput<Scope>>(value: Value, condition: Expression<unknown>) =>
+      this.callFunction<SumResult<Scope, Value>>("sumIf", [this.toExpr(value), condition.node]),
     avg: (value: ValueInput<Scope>) =>
       this.callFunction<number | null>("avg", [this.toExpr(value)], "Float64"),
     avgIf: (value: ValueInput<Scope>, condition: Expression<unknown>) =>
@@ -607,14 +621,14 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         [this.toExpr(value)],
         this.resolveValueClickHouseType(value),
       ),
-    argMin: <Value extends ValueInput<Scope>>(value: Value, by: ValueInput<Scope>) =>
-      this.callFunction<ResolveValueInput<Scope, Value>, ResolveValueInput<Scope, Value>>(
+    argMin: <Value extends ValueInput<Scope>, By extends ValueInput<Scope>>(value: Value, by: By) =>
+      this.callFunction<ExtremumResult<Scope, Value, By>>(
         "argMin",
         [this.toExpr(value), this.toExpr(by)],
         this.resolveValueClickHouseType(value),
       ),
-    argMax: <Value extends ValueInput<Scope>>(value: Value, by: ValueInput<Scope>) =>
-      this.callFunction<ResolveValueInput<Scope, Value>, ResolveValueInput<Scope, Value>>(
+    argMax: <Value extends ValueInput<Scope>, By extends ValueInput<Scope>>(value: Value, by: By) =>
+      this.callFunction<ExtremumResult<Scope, Value, By>>(
         "argMax",
         [this.toExpr(value), this.toExpr(by)],
         this.resolveValueClickHouseType(value),

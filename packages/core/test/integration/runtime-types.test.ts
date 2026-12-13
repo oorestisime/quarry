@@ -573,6 +573,30 @@ describe("clickhouse runtime types", () => {
     expect(typeof rows[0].amount_d128).toBe("number");
   });
 
+  it("returns null when every value or extremum key is null", async () => {
+    const query = db
+      .selectFrom("typed_samples")
+      .selectExpr((eb) => {
+        const missing = eb.fn.nullIf("id", 1);
+        return [
+          eb.fn.sum(missing).as("total"),
+          eb.fn.sumIf(missing, eb.cmp("id", ">", 0)).as("conditional"),
+          eb.fn.argMin("label", missing).as("first"),
+          eb.fn.argMax("label", missing).as("last"),
+          eb.fn.sum("id").as("present"),
+        ];
+      })
+      .where("id", "=", 1);
+    const expected = {
+      total: null,
+      conditional: null,
+      first: null,
+      last: null,
+      present: "1",
+    } satisfies InferResult<typeof query>;
+    expect(await query.execute({ client: getContext().client })).toEqual([expected]);
+  });
+
   it("returns runtime-honest values for array function helpers", async () => {
     const rows = await buildArrayFunctionQuery().execute({ client: getContext().client });
 

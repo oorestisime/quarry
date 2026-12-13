@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Type correction:** `sum` and `sumIf` include `null` for nullable inputs. `argMin` and `argMax` also include `null` for nullable ordering keys. Handle a missing result when all contributing values or keys are null.
 - Reject out-of-range integer parameters and unsafe JS numbers bound to integers instead of silently wrapping or rounding. For unsigned IDs above the signed 64-bit range, use `param(id, "UInt64")` with a bigint or an exact integer string.
 - **Breaking:** Quarry's independent client interface now describes both `JSONEachRow` and `JSON` query results, so totals execution no longer bypasses the client contract. The official client remains compatible; explicitly typed custom query implementations must support both formats. Insert and command methods remain optional, with no new driver or Node type dependencies.
 - **Breaking:** expression value and predicate types are now structurally enforced. Invalid helper arguments previously accepted through `eb.ref()` or aliases produce TypeScript errors.
