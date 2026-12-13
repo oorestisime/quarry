@@ -26,8 +26,9 @@ if (tenantId !== undefined) {
 
 ## Enable the rule
 
-The source preview includes `quarry/oxlint`. Use a build containing that
-entry point and add this to your project's `.oxlintrc.json`:
+`quarry/oxlint` is included in the next release after 0.10.0. Until then,
+use a build from `main`. Use Oxlint 1.57.0 or later and add this to
+your project's `.oxlintrc.json`:
 
 ```json
 {
@@ -58,6 +59,8 @@ export**. For `import { db as analytics } from "@/analytics"` use:
 }
 ```
 
+The same mapping covers `import * as shared from "@/analytics"` followed by
+`shared.db`. For `import db from "@/analytics"`, map `"@/analytics"` to `"default"`.
 Only configure paths that consistently identify a Quarry database. Relative
 paths are matched as written, so `./db` can mean different files in different
 directories.
@@ -66,6 +69,9 @@ directories.
 
 The rule reports discarded expression statements such as `q.final()`,
 `q.whereNull("sent_at").limit(10)` and `enabled && q.orderBy("created_at")`.
+It also checks table sources (`table.final()`, `table.as()`) and insert builders
+(`insert.columns()`, `insert.values()`, `insert.fromSelect()`). A conditional
+assignment like `q = enabled ? q.limit(10) : q` keeps tracking the same builder.
 Assigned, returned, passed and executed queries are left alone. There is no
 autofix: the right branch may need a new variable rather than reassignment.
 

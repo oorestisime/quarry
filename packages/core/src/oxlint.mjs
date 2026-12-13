@@ -1,32 +1,39 @@
 // Loaded directly by Oxlint's JS plugin host. No Quarry runtime or type checker.
-const modifiers = new Set([
-  "where",
-  "whereRef",
-  "whereNull",
-  "whereNotNull",
-  "prewhere",
-  "prewhereRef",
-  "having",
-  "select",
-  "selectAll",
-  "selectExpr",
-  "groupBy",
-  "orderBy",
-  "limit",
-  "offset",
-  "limitBy",
-  "distinct",
-  "distinctOn",
-  "final",
-  "settings",
-  "unionAll",
-  "withTotals",
-  "innerJoin",
-  "leftJoin",
-  "leftJoinNullable",
-  "leftAntiJoin",
-  "arrayJoin",
-  "leftArrayJoin",
+const modifiers = new Map([
+  [
+    "query",
+    new Set([
+      "where",
+      "whereRef",
+      "whereNull",
+      "whereNotNull",
+      "prewhere",
+      "prewhereRef",
+      "having",
+      "select",
+      "selectAll",
+      "selectExpr",
+      "groupBy",
+      "orderBy",
+      "limit",
+      "offset",
+      "limitBy",
+      "distinct",
+      "distinctOn",
+      "final",
+      "settings",
+      "unionAll",
+      "withTotals",
+      "innerJoin",
+      "leftJoin",
+      "leftJoinNullable",
+      "leftAntiJoin",
+      "arrayJoin",
+      "leftArrayJoin",
+    ]),
+  ],
+  ["insert", new Set(["columns", "values", "fromSelect"])],
+  ["table", new Set(["as", "final"])],
 ]);
 
 function unwrap(node) {
@@ -62,6 +69,20 @@ function create(context) {
     return scope?.set.get(id.name);
   }
 
+  function preserves(expr, variable, kind) {
+    let node = unwrap(expr);
+    const methods = modifiers.get(kind);
+    if (!methods) return false;
+    while (methods.has(method(node))) node = unwrap(node.callee.object);
+    if (node?.type === "ConditionalExpression")
+      return (
+        preserves(node.consequent, variable, kind) && preserves(node.alternate, variable, kind)
+      );
+    if (node?.type === "LogicalExpression")
+      return preserves(node.left, variable, kind) && preserves(node.right, variable, kind);
+    return node?.type === "Identifier" && binding(node) === variable;
+  }
+
   // Follow lexical bindings, not the spelling of a local variable. Unknown
   // helpers, parameters or replacement assignments break the chain of proof.
   function origin(expr, seen = new Set()) {
@@ -72,19 +93,21 @@ function create(context) {
       if (!variable || seen.has(variable) || variable.defs.length !== 1) return;
       seen.add(variable);
       const def = variable.defs[0].node;
-      if (def.type === "ImportSpecifier" || def.type === "ImportNamespaceSpecifier") {
+      if (
+        def.type === "ImportSpecifier" ||
+        def.type === "ImportNamespaceSpecifier" ||
+        def.type === "ImportDefaultSpecifier"
+      ) {
         if (def.importKind === "type" || def.parent.importKind === "type") return;
         const source = def.parent.source.value;
         if (source === "quarry" || source === "@oorestisime/quarry") {
           if (def.type === "ImportNamespaceSpecifier") return "namespace";
-          if (def.imported.name === "createClickHouseDB") return "factory";
+          if (def.imported?.name === "createClickHouseDB") return "factory";
         }
-        if (
-          def.type === "ImportSpecifier" &&
-          Object.hasOwn(dbImports, source) &&
-          dbImports[source] === def.imported.name
-        )
-          return "database";
+        if (!Object.hasOwn(dbImports, source)) return;
+        if (def.type === "ImportNamespaceSpecifier") return `module:${dbImports[source]}`;
+        const imported = def.type === "ImportDefaultSpecifier" ? "default" : def.imported.name;
+        if (dbImports[source] === imported) return "database";
         return;
       }
       if (def.type !== "VariableDeclarator" || def.id.type !== "Identifier") return;
@@ -94,13 +117,16 @@ function create(context) {
         if (!ref.isWrite() || ref.init) continue;
         // `q = q.where(...)` preserves the receiver. Mixing in another
         // builder makes even calls earlier in the file ambiguous in closures.
-        if (initial !== "query") return;
-        let value = unwrap(ref.writeExpr);
-        while (modifiers.has(method(value))) value = unwrap(value.callee.object);
-        if (value?.type !== "Identifier" || binding(value) !== variable) return;
+        if (!preserves(ref.writeExpr, variable, initial)) return;
       }
       return initial;
     }
+    if (
+      node.type === "MemberExpression" &&
+      !node.computed &&
+      origin(node.object, seen) === `module:${node.property.name}`
+    )
+      return "database";
     if (node.type !== "CallExpression") return;
     if (node.callee.type === "Identifier" && origin(node.callee, seen) === "factory")
       return "database";
@@ -110,7 +136,9 @@ function create(context) {
     if (receiver === "namespace" && name === "createClickHouseDB") return "database";
     if (receiver === "database" && name === "with") return "database";
     if (receiver === "database" && name === "selectFrom") return "query";
-    if (receiver === "query" && modifiers.has(name)) return "query";
+    if (receiver === "database" && name === "insertInto") return "insert";
+    if (receiver === "database" && name === "table") return "table";
+    if (modifiers.get(receiver)?.has(name)) return receiver;
   }
 
   function discarded(expr) {
@@ -129,7 +157,7 @@ function create(context) {
     )
       return discarded(node.argument);
     const name = method(node);
-    if (!modifiers.has(name) || origin(node.callee.object) !== "query") return;
+    if (!name || !modifiers.get(origin(node.callee.object))?.has(name)) return;
     context.report({
       node: node.callee.property,
       message: `Discarded Quarry query ending in ${name}(). Builders are immutable. Assign the result, return it or continue the chain.`,
