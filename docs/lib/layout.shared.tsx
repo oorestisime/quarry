@@ -16,8 +16,9 @@ export function baseOptions(): BaseLayoutProps {
     },
     githubUrl: "https://github.com/oorestisime/quarry",
     links: [
+      { text: "Check SQL", url: "/#check" },
       { text: "Recipes", url: "/docs/recipes", active: "nested-url" },
-      { text: "Playground", url: "/playground", active: "url" },
+      { text: "Builder playground", url: "/playground", active: "url" },
       {
         text: "Docs",
         url: "/docs",

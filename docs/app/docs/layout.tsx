@@ -15,7 +15,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       sidebar={{
         banner: (
           <Link href="/playground" className="docs-playground-link">
-            SQL playground <span aria-hidden="true">↗︎</span>
+            Builder playground <span aria-hidden="true">↗︎</span>
           </Link>
         ),
       }}

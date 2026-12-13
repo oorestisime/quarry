@@ -47,6 +47,17 @@ test("docs recipes compile and return their displayed ClickHouse results", async
     ["streaming-export", exportEvents(db, 1)],
   ] as const;
   try {
+    // Keep the 4 vs 2 example in the README and homepage tied to the seed data.
+    const readme = await readFile(new URL("../../../README.md", import.meta.url), "utf8");
+    const original = codeBlock(readme, "sql");
+    for (const [query, expected] of [
+      [original, "4"],
+      [original.replace("count(", "countIf("), "2"],
+    ] as const) {
+      const result = await client.query({ query, format: "TabSeparated" });
+      assert.equal((await result.text()).trim(), expected, query);
+    }
+
     for (const [name, query] of recipes) {
       const doc = await readFile(
         new URL(`../../../docs/content/docs/recipes/${name}.mdx`, import.meta.url),

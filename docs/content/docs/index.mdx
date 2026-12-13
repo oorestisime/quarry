@@ -1,27 +1,26 @@
 ---
-title: Build an analytics query
-description: Start with working data, see the SQL, and reuse the query in your application.
+title: Check SQL or build a typed query
+description: Start with existing ClickHouse SQL or use Quarry with your TypeScript application.
 ---
 
-Quarry adds typed query composition to your existing `@clickhouse/client`.
-Table names, filters, and selected columns determine the inputs you can pass
-and the result rows you receive.
+Quarry can check an existing `SELECT` without executing it. If you build
+queries in TypeScript, Quarry also checks columns, filters and inferred
+results as you edit. You can use either workflow independently.
 
 ## Start with a working example
 
 <DocCards>
-  <DocCard href="/docs/guides/getting-started" title="Your first analytics endpoint" eyebrow="Start here · Local example" featured>
+  <DocCard href="/docs/guides/diagnostics" title="Check existing SQL" eyebrow="SQL · Source preview">
+    Catch a misleading count, check a directory offline, and report findings as JSON in CI.
+  </DocCard>
+  <DocCard href="/docs/guides/getting-started" title="Your first analytics endpoint" eyebrow="TypeScript · 0.10.0">
     Start ClickHouse, generate your types, and run a query on real seed data.
     Follow the SQL all the way to the JSON response.
   </DocCard>
-  <DocCard href="/docs/guides/existing-project" title="Bring your existing database" eyebrow="Already using ClickHouse?">
-    Keep your client and introduce Quarry one query at a time.
-    Use the npm package in your TypeScript service.
-  </DocCard>
 </DocCards>
 
-Just exploring? [Open the playground](/playground) to inspect generated SQL
-without a database.
+Try [the SQL checker](/#check) or [the builder playground](/playground) in your
+browser. Already have a client? [Add Quarry to your existing project](/docs/guides/existing-project).
 
 ## Build something useful
 
@@ -52,6 +51,8 @@ ClickHouse.
 
 ## Find an answer
 
+- [Oxlint](/docs/guides/oxlint): catch discarded filters before they disappear from the SQL.
+- [Effect](/docs/guides/effect): run a query with typed errors and cancellation.
 - [API reference](/docs/reference): method signatures, accepted inputs, and result types.
 - [Schema generation](/docs/guides/introspection): generate types from tables, views, and dictionaries.
 - [SQL and type debugging](/docs/guides/debugging): inspect a query and trace an unexpected result.
@@ -61,5 +62,5 @@ ClickHouse.
 ## Know which version you are using
 
 Quarry is pre-1.0. Minor releases may change the API with a changelog entry;
-patch releases preserve it. These docs cover Quarry 0.10.0. [Release guidance](/docs/releases) identifies
+patch releases preserve it. These docs cover Quarry 0.10.0 and explicitly marked source previews. [Release guidance](/docs/releases) identifies
 the differences and explains how to run matching examples.
