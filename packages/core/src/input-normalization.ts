@@ -21,27 +21,70 @@ function formatDateTimeValue(value: Date, precision = 0): string {
   return `${base}.${fractional}`;
 }
 
+const integerType = /^(U?)Int(8|16|32|64|128|256)$/;
+
 export function normalizeClickHouseInputValue(value: unknown, clickhouseType: string): unknown {
-  if (value === null || value === undefined) {
-    return value;
-  }
+  // The HTTP client quotes strings inside arrays. Integer arrays containing
+  // decimal text need a single parameter in ClickHouse's array text format.
+  // Keep the compiled params JSON-serializable, including for nested arrays.
+  let needsIntegerText = false;
+  const normalize = (value: unknown, type: string): unknown => {
+    if (value === null || value === undefined) return value;
+    if (type.startsWith("LowCardinality(") && type.endsWith(")")) {
+      return normalize(value, type.slice("LowCardinality(".length, -1).trim());
+    }
+    if (type.startsWith("Nullable(") && type.endsWith(")")) {
+      return normalize(value, type.slice("Nullable(".length, -1).trim());
+    }
+    if (type.startsWith("Array(") && type.endsWith(")") && Array.isArray(value)) {
+      const memberType = type.slice("Array(".length, -1).trim();
+      return value.map((member) => normalize(member, memberType));
+    }
+    const integer = integerType.exec(type);
+    if (
+      integer &&
+      (typeof value === "number" || typeof value === "bigint" || typeof value === "string")
+    ) {
+      if (typeof value === "number" && !Number.isSafeInteger(value)) {
+        throw new RangeError(
+          `Expected a safe integer for ${type}. Use a bigint or an exact integer string with param().`,
+        );
+      }
+      if (typeof value === "string" && !/^[+-]?\d+$/.test(value)) {
+        throw new RangeError(`Expected an integer string for ${type}.`);
+      }
+      // Out-of-range bindings can wrap silently on the server.
+      const bits = Number(integer[2]);
+      const n = BigInt(value);
+      if ((integer[1] ? BigInt.asUintN(bits, n) : BigInt.asIntN(bits, n)) !== n) {
+        throw new RangeError(
+          `Parameter is outside the ${type} range. Use param() with a type that fits the value.`,
+        );
+      }
+      if (typeof value === "number") return value;
+      needsIntegerText = true;
+      return n.toString();
+    }
+    return normalizeScalar(value, type);
+  };
+  const normalized = normalize(value, clickhouseType.trim());
+  return needsIntegerText && Array.isArray(normalized)
+    ? formatIntegerArray(normalized)
+    : normalized;
+}
 
-  if (clickhouseType.startsWith("LowCardinality(") && clickhouseType.endsWith(")")) {
-    return normalizeClickHouseInputValue(value, clickhouseType.slice("LowCardinality(".length, -1));
-  }
+function formatIntegerArray(values: unknown[]): string {
+  return `[${values
+    .map((entry) => {
+      if (Array.isArray(entry)) return formatIntegerArray(entry);
+      if (entry === null) return "NULL";
+      if (typeof entry === "number" || typeof entry === "string") return entry;
+      throw new TypeError("Expected integer array elements.");
+    })
+    .join(",")}]`;
+}
 
-  if (clickhouseType.startsWith("Nullable(") && clickhouseType.endsWith(")")) {
-    return normalizeClickHouseInputValue(value, clickhouseType.slice("Nullable(".length, -1));
-  }
-
-  if (clickhouseType.startsWith("Array(") && clickhouseType.endsWith(")")) {
-    const memberType = clickhouseType.slice("Array(".length, -1);
-
-    return globalThis.Array.isArray(value)
-      ? value.map((member) => normalizeClickHouseInputValue(member, memberType))
-      : value;
-  }
-
+function normalizeScalar(value: unknown, clickhouseType: string): unknown {
   if (typeof value === "bigint") {
     return value.toString();
   }
