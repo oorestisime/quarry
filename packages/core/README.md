@@ -92,6 +92,10 @@ database shape as plain TypeScript, or generate a first version from a live
 ClickHouse database with the
 [introspection CLI](https://ch-quarry.vercel.app/docs/guides/introspection).
 
+Using Effect? The optional [`quarry/effect` bindings](https://ch-quarry.vercel.app/docs/guides/effect)
+wrap SELECTs, inserts and row streams with typed errors. Install `effect` (3 or 4)
+in your app to use them. The default import works without Effect.
+
 ## Quick look
 
 ```ts
