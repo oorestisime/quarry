@@ -1,6 +1,6 @@
 ---
-title: Choosing Quarry
-description: Evaluate a small ClickHouse query builder against raw SQL and adjacent TypeScript tools.
+title: Quarry vs raw SQL, Kysely and hypequery
+description: Compare four ways to query ClickHouse in TypeScript using the same events, filters and expected rows.
 ---
 
 Quarry is useful when application queries need optional filters, shared logic, and
@@ -40,7 +40,35 @@ parameters. Dependencies are pinned in that example; its README records the test
 versions and aggregate type annotations. It is a small correctness comparison,
 not a general ranking or server performance benchmark.
 
-## Other options to evaluate
+## What changed between implementations?
+
+On ClickHouse 25.8, the purchase filter returned one row in every implementation:
+`{ event_type: "purchase", events: "2", users: "1" }`. Without it, each also
+returned `{ event_type: "signup", events: "2", users: "2" }`. The fixture
+requests quoted integers. The differences show up when writing or editing the query.
+
+| Implementation in the fixture | How TypeScript knows the count is a string | Tenant filter |
+| --- | --- | --- |
+| Raw client 1.18.2 | A result interface supplied by the caller | `PREWHERE` in SQL |
+| Quarry 0.11.0 | Inferred from `eb.fn.count()` | `.prewhere()` |
+| Kysely 0.28.5 + Founderpath 1.7.0 | `countAll<string>()` and `sql<string>` for `uniqExact` | `.where()` |
+| hypequery 2.9.1 | Inferred by the standalone builder | `.prewhere()` |
+
+These are pinned examples, not claims about the latest releases. The hypequery
+query counts a non-nullable `user_id` and uses `COUNT(DISTINCT user_id)`.
+That matches the fixture; check nullable IDs and the server's distinct-count
+implementation before treating these expressions as interchangeable.
+
+Try a maintenance change: rename the `events` alias to `event_count` and
+type-check a caller that still reads `row.events`. With inferred rows, that
+caller fails at compile time. With a manually supplied interface, add a row
+assertion to catch drift between the SQL and the interface.
+
+## Which approach fits?
+
+Keep raw SQL for a stable report or a clause your builder cannot represent.
+Try [porting one query to Quarry](/docs/guides/existing-project) if filters
+are shared between reports and you want to inspect named ClickHouse parameters.
 
 [Kysely](https://kysely.dev/) is worth evaluating if your application already uses
 it for other databases. Check the exact ClickHouse dialect and version against

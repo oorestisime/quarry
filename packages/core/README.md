@@ -5,68 +5,26 @@
 <h1 align="center">Quarry</h1>
 
 <p align="center">
-  Check existing ClickHouse SQL for silent mistakes.<br />
-  Build typed queries in TypeScript with your own <code>@clickhouse/client</code>.
+  <strong>A ClickHouse-native query builder for TypeScript.</strong><br />
+  Compose queries, infer result types and keep your own <code>@clickhouse/client</code>.
 </p>
 
 <p align="center">
-  <a href="https://ch-quarry.vercel.app/#check"><strong>Try the SQL checker</strong></a>
-  ·
   <a href="https://ch-quarry.vercel.app/playground"><strong>Try the builder</strong></a>
   ·
+  <a href="https://ch-quarry.vercel.app/docs/guides/getting-started"><strong>Run the quickstart</strong></a>
+  ·
   <a href="https://ch-quarry.vercel.app/docs"><strong>Documentation</strong></a>
+  ·
+  <a href="https://ch-quarry.vercel.app/#check">Check SQL</a>
   ·
   <a href="https://www.npmjs.com/package/quarry">npm</a>
 </p>
 
-## The query runs. Is the count right?
+## Two purchases. How many buyers?
 
-Tenant 1 has two signups and two purchases in the
-[sample data](https://github.com/oorestisime/quarry/blob/main/examples/analytics-api/seed.sql).
-This query reports **four purchases**:
-
-```sql
-SELECT count(event_type = 'purchase')
-FROM events
-WHERE tenant_id = 1
-```
-
-```text
-1:8 warning count-predicate: count(predicate) counts false as well as true.
-Use countIf(predicate) to count matches.
-```
-
-Change `count` to `countIf` and the result is **two**. [Try the fix in your browser](https://ch-quarry.vercel.app/#check)
-or paste your own `SELECT`. The checker reads SQL without executing it.
-
-## Check existing SQL
-
-Use the CLI without adopting the TypeScript builder. With Node 22 or 24:
-
-```bash
-echo "SELECT count(event_type = 'purchase') FROM events" | npx --yes @oorestisime/quarry-cli@0.11.0 check -
-```
-
-That example exits 1 because it found a warning. To check a directory in CI
-or give a coding agent precise feedback, run:
-
-```bash
-npx --yes @oorestisime/quarry-cli@0.11.0 check path/to/queries/ --json
-```
-
-The JSON groups findings by file, with a line, column, rule, suggested fix and ClickHouse reference.
-Exit **0** means no warnings for the supported patterns, **1** means warnings,
-and **2** means an input could not be checked. `--advice` adds suggestions
-that depend on intent. Keep fixture tests for business rules, such as which
-tenants should appear in a report.
-
-Some checks need more context. With `join_use_nulls=0`, an unmatched `UInt32`
-on the right of a `LEFT JOIN` becomes `0`, so `WHERE u.id IS NULL` misses it.
-Supply a [schema snapshot or DDL and the join setting](https://ch-quarry.vercel.app/docs/guides/diagnostics#find-events-with-no-matching-user)
-to detect that mistake offline. To check builders with their actual settings and
-bound parameters, install `@clickhouse/parser@0.3.0` and import `quarry/diagnostics`.
-
-## Build the same count in TypeScript
+Use `PREWHERE` to scope a report to one tenant. Count purchases and distinct
+buyers in one query, then use both fields without declaring a result interface.
 
 ```bash
 npm install quarry @clickhouse/client
@@ -77,10 +35,10 @@ Describe the columns you need or [generate types from ClickHouse](https://ch-qua
 
 ```ts
 import { createClient } from "@clickhouse/client";
-import { createClickHouseDB } from "quarry";
+import { createClickHouseDB, type ClickHouseUInt64 } from "quarry";
 
 interface DB {
-  events: { tenant_id: number; event_type: string };
+  events: { tenant_id: number; event_type: string; user_id: ClickHouseUInt64 };
 }
 
 const client = createClient({
@@ -92,30 +50,59 @@ const client = createClient({
 const db = createClickHouseDB<DB>({ client });
 
 const query = db.selectFrom("events")
-  .where("tenant_id", "=", 1)
+  .prewhere("tenant_id", "=", 1)
+  .where("event_type", "=", "purchase")
   .selectExpr(eb => [
-    eb.fn.countIf(
-      eb.cmp("event_type", "=", "purchase")
-    ).as("purchases"),
+    eb.fn.count().as("purchases"),
+    eb.fn.uniqExact("user_id").as("buyers"),
   ]);
 
 try {
   console.log(query.toSQL()); // SQL and parameters, without executing
   const rows = await query.execute();
-  console.log(rows); // [{ purchases: "2" }]
+  console.log(rows); // [{ purchases: "2", buyers: "1" }]
 } finally {
   await client.close();
 }
 ```
 
-TypeScript infers `{ purchases: string }[]`. Rename the alias and the code
-reading `row.purchases` stops compiling. The string preserves the precision of
-ClickHouse's `UInt64` count. Quarry binds `"purchase"` and `1` separately from
-the SQL as `{p0:String}` and `{p1:Int64}`.
+TypeScript infers `{ purchases: string; buyers: string }[]`. Rename the alias
+`buyers` to `customers` and code that still reads `row.buyers` stops compiling.
+Quarry requests quoted `UInt64` values to preserve precision.
+
+`toSQL()` returns SQL like this and the separate values `{ p0: 1, p1: "purchase" }`:
+
+```sql
+SELECT count() AS purchases, uniqExact(user_id) AS buyers
+FROM events
+PREWHERE tenant_id = {p0:Int64}
+WHERE event_type = {p1:String}
+```
 
 Builders are immutable. Keep the result of `query.where(...)` or the filter
 never reaches ClickHouse. The [Oxlint rule](https://ch-quarry.vercel.app/docs/guides/oxlint)
 catches discarded changes at the call site.
+
+## Check existing SQL
+
+The optional checker also works on handwritten SQL. In the
+[sample data](https://github.com/oorestisime/quarry/blob/main/examples/analytics-api/seed.sql),
+tenant 1 has two signups and two purchases. `count(event_type = 'purchase')`
+counts both true and false, reporting **four** purchases. Use `countIf` to count
+only matches. [Try the fix in your browser](https://ch-quarry.vercel.app/#check).
+
+With Node 22 or 24, check a single query or a directory without a connection:
+
+```bash
+echo "SELECT count(event_type = 'purchase') FROM events WHERE tenant_id = 1" | npx --yes @oorestisime/quarry-cli@0.11.0 check -
+npx --yes @oorestisime/quarry-cli@0.11.0 check path/to/queries/ --json
+```
+
+Exit **0** means no warnings for supported patterns, **1** means warnings and
+**2** means an input could not be checked. Add a [schema snapshot or DDL and
+settings](https://ch-quarry.vercel.app/docs/guides/diagnostics) to check join
+defaults. For builders, install `@clickhouse/parser@0.3.0` and import
+`quarry/diagnostics` to check the query with its settings and bound parameters.
 
 ## Use it in an application
 

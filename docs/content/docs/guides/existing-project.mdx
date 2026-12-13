@@ -1,6 +1,6 @@
 ---
-title: Add to an existing project
-description: Reuse your ClickHouse client and introduce Quarry one query at a time.
+title: Migrate one raw ClickHouse query to Quarry
+description: Keep your existing TypeScript client, compare results and switch one report at a time.
 ---
 
 Use **Quarry 0.11.0** with your existing ClickHouse connection. If you are
@@ -83,10 +83,31 @@ shutdown, or call `await client.close()` at the end of a standalone script.
 const { query: sql, params } = query.toSQL();
 ```
 
-Compare that SQL and the returned rows with your current implementation.
-Introduce Quarry at one query boundary, keeping the rest of your code as it is.
-The [comparison example](/docs/concepts/choosing-quarry) shows this process
-for a complete analytics endpoint.
+Start with a fixed dataset and a deterministic order. On the [quickstart](/docs/guides/getting-started)
+database, compare the same projection through the client and the builder:
+
+```ts
+import assert from "node:assert/strict";
+
+const response = await client.query({
+  query: `SELECT user_id, event_type FROM events
+          WHERE event_type = {kind:String} ORDER BY user_id LIMIT 20`,
+  query_params: { kind: "signup" },
+  format: "JSONEachRow",
+  clickhouse_settings: { output_format_json_quote_64bit_integers: 1 },
+});
+const expected = await response.json();
+const actual = await query.orderBy("user_id").execute();
+assert.deepEqual(actual, expected);
+```
+
+In an existing application, first compare the **public response** under the
+original settings, including any mapping after the query. A number becoming a
+string can break a chart even when the digits match. Check quoted integers and
+`join_use_nulls` before changing settings to align the two implementations.
+Exercise an empty range, a second tenant and each optional filter. Switch the
+caller only once those cases agree. The [comparison fixture](/docs/concepts/choosing-quarry)
+shows both implementations for a grouped report.
 
 ## Grow the schema when you need it
 

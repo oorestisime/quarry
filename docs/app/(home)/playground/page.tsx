@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { Playground } from "./playground";
 
 export const metadata: Metadata = {
-  title: "ClickHouse query playground",
+  title: "TypeScript ClickHouse query builder playground",
+  alternates: { canonical: "/playground" },
   description:
     "Explore Quarry queries, generated SQL, and bound parameters without connecting a database.",
 };

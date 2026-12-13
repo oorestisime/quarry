@@ -1,4 +1,5 @@
 import "@/app/global.css";
+import { SiteAnalytics } from "@/components/site-analytics";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -6,19 +7,13 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = {
   metadataBase: new URL("https://ch-quarry.vercel.app"),
   title: {
-    default: "Quarry — Check ClickHouse SQL and build typed queries",
+    default: "Quarry — ClickHouse query builder for TypeScript",
     template: "%s | Quarry",
   },
   description:
-    "Check existing ClickHouse SQL for silent mistakes or build typed queries in TypeScript with your existing ClickHouse client.",
-  openGraph: {
-    type: "website",
-    siteName: "Quarry",
-    title: "Quarry — Check ClickHouse SQL and build typed queries",
-    description:
-      "Try a ClickHouse SQL check in your browser and build the corrected query in TypeScript.",
-    images: ["/logo-q.png"],
-  },
+    "Build typed ClickHouse queries with PREWHERE, LIMIT BY and inferred result types. Keep your existing @clickhouse/client and inspect the SQL in your browser.",
+  openGraph: { type: "website", siteName: "Quarry", images: ["/quarry-social.png"] },
+  twitter: { card: "summary_large_image", images: ["/quarry-social.png"] },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -26,6 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <body className="flex flex-col min-h-screen">
         <RootProvider>{children}</RootProvider>
+        {process.env.VERCEL_ENV === "production" && <SiteAnalytics />}
       </body>
     </html>
   );
