@@ -89,12 +89,13 @@ describe("db types helpers", () => {
   });
 
   it("keeps JSON-serializable parameters for nested exact integer arrays", () => {
-    const compile = (ids: (string | null)[][]) =>
+    const compile = (ids: (string | null | undefined)[][]) =>
       db
         .selectFrom("users")
         .selectExpr((eb) => [eb.val(param(ids, "Array(Array(Nullable(UInt64)))")).as("ids")])
         .toSQL();
     const compiled = compile([["18446744073709551615", null], ["42"]]);
+    expect(compile([["42", undefined]]).params).toEqual({ p0: "[[42,NULL]]" });
     expect(JSON.parse(JSON.stringify(compiled)).params).toEqual({
       p0: "[[18446744073709551615,NULL],[42]]",
     });

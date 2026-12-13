@@ -15,6 +15,16 @@ describe("Date parameter regressions", () => {
   const db = createClickHouseDB<{ events: { at: ClickHouseDateTime64 } }>();
   const date = new Date("2025-01-01T10:11:12.123Z");
 
+  it("checks known timestamp types and carries nullable ordering keys into aggregate hints", () => {
+    const eb = new ExpressionBuilder<{}>();
+    const seconds = eb.val(param("2025-01-01 10:11:12", "DateTime"));
+    expect(() => eb.fn.toUnixTimestamp64Milli(seconds)).toThrow(/requires DateTime64/);
+    const millis = eb.fn.toUnixTimestamp64Milli(eb.fn.toDateTime64(seconds, 3));
+    const key = eb.val(param<number | null>(null, "Nullable(Int32)"));
+    expect(eb.fn.argMin(millis, key).clickhouseType).toBe("Nullable(Int64)");
+    expect(eb.fn.argMax(millis, key).clickhouseType).toBe("Nullable(Int64)");
+  });
+
   it("retains milliseconds and UTC while honoring an explicit seconds-only type", () => {
     const query = db.selectFrom("events").selectAll();
     expect(query.where("at", "=", date).toSQL()).toEqual({

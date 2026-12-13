@@ -371,7 +371,10 @@ diffs, relative offsets, and compact integer date keys.
 **Unreleased:** `eb.fn.age(unit, start, end)` counts completed units, unlike
 `dateDiff`, which counts boundaries. Use `age("year", "birth_date", eb.fn.today())`
 for birthdays. `eb.fn.toUnixTimestamp64Milli(value)` converts a `DateTime64`
-to epoch milliseconds. For a `DateTime` column, pass `eb.fn.toDateTime64("created_at", 3)`.
+to epoch milliseconds. ClickHouse requires `DateTime64`, even though `DateTime`
+and `DateTime64` share the same TypeScript representation. Quarry checks the
+input when the physical type is known. For a `DateTime` column, pass
+`eb.fn.toDateTime64("created_at", 3)`.
 Both functions return `Int64` (a string in Quarry), or `null` for a null input.
 
 Accepted units for `age`, `dateDiff`, `dateAdd`, and `dateSub` are:

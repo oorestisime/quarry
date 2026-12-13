@@ -77,7 +77,7 @@ function formatIntegerArray(values: unknown[]): string {
   return `[${values
     .map((entry) => {
       if (Array.isArray(entry)) return formatIntegerArray(entry);
-      if (entry === null) return "NULL";
+      if (entry === null || entry === undefined) return "NULL";
       if (typeof entry === "number" || typeof entry === "string") return entry;
       throw new TypeError("Expected integer array elements.");
     })

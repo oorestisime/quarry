@@ -352,6 +352,7 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     value: Value,
     precision: number,
   ): CastExpression<Scope, Value, string, string | Date>;
+  /** Requires DateTime64. For DateTime or text, use toDateTime64(value, 3) first. */
   toUnixTimestamp64Milli<Value extends StringInput<Scope>>(
     value: Value,
   ): CastExpression<Scope, Value, string, WideIntegerInput>;
@@ -670,13 +671,13 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
       this.callFunction<ExtremumResult<Scope, Value, By>>(
         "argMin",
         [this.toExpr(value), this.toExpr(by)],
-        this.resolveValueClickHouseType(value),
+        this.resolveExtremumType(value, by),
       ),
     argMax: <Value extends ValueInput<Scope>, By extends ValueInput<Scope>>(value: Value, by: By) =>
       this.callFunction<ExtremumResult<Scope, Value, By>>(
         "argMax",
         [this.toExpr(value), this.toExpr(by)],
-        this.resolveValueClickHouseType(value),
+        this.resolveExtremumType(value, by),
       ),
     quantile: (level: number, value: ValueInput<Scope>) =>
       this.callParametricFunction<number | null>(
@@ -714,12 +715,19 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         `DateTime64(${precision})`,
         [this.toIntegerLiteral(precision, "DateTime64 precision", 9)],
       ),
-    toUnixTimestamp64Milli: <Value extends StringInput<Scope>>(value: Value) =>
-      this.callCastFunction<string, Value, WideIntegerInput>(
+    toUnixTimestamp64Milli: <Value extends StringInput<Scope>>(value: Value) => {
+      const type = this.resolveExpressionClickHouseType(value);
+      if (type && !/^(?:LowCardinality\()?(?:Nullable\()?DateTime64(?:\(|\)|$)/.test(type)) {
+        throw new TypeError(
+          "toUnixTimestamp64Milli requires DateTime64. Use toDateTime64(value, 3) first.",
+        );
+      }
+      return this.callCastFunction<string, Value, WideIntegerInput>(
         "toUnixTimestamp64Milli",
         value,
         "Int64",
-      ),
+      );
+    },
     toStartOfMonth: (value: ExpressionInput<Scope>) =>
       this.callFunction<string>("toStartOfMonth", [this.toExpr(value)]),
     toStartOfWeek: (value: ExpressionInput<Scope>) =>
@@ -1280,6 +1288,18 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     const innerType = this.resolveValueClickHouseType(value);
 
     return innerType ? `Array(${innerType})` : undefined;
+  }
+
+  private resolveExtremumType(value: ValueInput<Scope>, by: ValueInput<Scope>) {
+    const type = this.resolveValueClickHouseType(value);
+    if (
+      !type ||
+      !/^(?:LowCardinality\()?Nullable\(/.test(this.resolveValueClickHouseType(by) ?? "")
+    )
+      return type;
+    // ClickHouse cannot wrap collections in Nullable.
+    if (/^(Array|Tuple|Map|LowCardinality)\(/.test(type)) return undefined;
+    return this.resolveNullableClickHouseType(value);
   }
 
   private resolveNullableClickHouseType(value: ValueInput<Scope>): string | undefined {
