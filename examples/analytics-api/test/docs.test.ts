@@ -47,9 +47,21 @@ test("docs recipes compile and return their displayed ClickHouse results", async
     ["streaming-export", exportEvents(db, 1)],
   ] as const;
   try {
-    // Keep the 4 vs 2 example in the README and homepage tied to the seed data.
     const readme = await readFile(new URL("../../../README.md", import.meta.url), "utf8");
-    const original = codeBlock(readme, "sql");
+    const [builder, checker] = readme.split("## Check existing SQL");
+    const purchases = db
+      .selectFrom("events")
+      .prewhere("tenant_id", "=", 1)
+      .where("event_type", "=", "purchase")
+      .selectExpr((eb) => [eb.fn.count().as("purchases"), eb.fn.uniqExact("user_id").as("buyers")]);
+    const { query, params } = purchases.toSQL();
+    assert.equal(normalizeSQL(query), normalizeSQL(codeBlock(builder, "sql")));
+    assert.deepEqual(params, { p0: 1, p1: "purchase" });
+    assert.deepEqual(await purchases.execute(), [{ purchases: "2", buyers: "1" }]);
+
+    // Run the same SQL the README pipes into the checker, then its suggested fix.
+    const original = codeBlock(checker, "bash").match(/^echo "([^"]+)" \|/)?.[1];
+    assert.ok(original, "Missing SQL in the CLI example");
     for (const [query, expected] of [
       [original, "4"],
       [original.replace("count(", "countIf("), "2"],

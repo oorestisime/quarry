@@ -1,25 +1,25 @@
 ---
-title: Check SQL or build a typed query
-description: Start with existing ClickHouse SQL or use Quarry with your TypeScript application.
+title: Build typed ClickHouse queries
+description: Use Quarry with TypeScript and your existing ClickHouse client.
 ---
 
-Quarry can check an existing `SELECT` without executing it. If you build
-queries in TypeScript, Quarry also checks columns, filters and inferred
-results as you edit. You can use either workflow independently.
+Quarry is a ClickHouse query builder for TypeScript. Define the shape of your
+tables, compose a query and get a result type that follows your selection.
+You can also check an existing `SELECT` without executing it.
 
 ## Start with a working example
 
 <DocCards>
-  <DocCard href="/docs/guides/diagnostics" title="Check existing SQL" eyebrow="SQL · Offline CLI">
-    Catch a misleading count, check a directory offline, and report findings as JSON in CI.
-  </DocCard>
   <DocCard href="/docs/guides/getting-started" title="Your first analytics endpoint" eyebrow="TypeScript · Query builder">
     Start ClickHouse, generate your types, and run a query on real seed data.
     Follow the SQL all the way to the JSON response.
   </DocCard>
+  <DocCard href="/docs/guides/diagnostics" title="Check existing SQL" eyebrow="SQL · Offline CLI">
+    Catch a misleading count, check a directory offline, and report findings as JSON in CI.
+  </DocCard>
 </DocCards>
 
-Try [the SQL checker](/#check) or [the builder playground](/playground) in your
+Try [the builder playground](/playground) or [the SQL checker](/#check) in your
 browser. Already have a client? [Add Quarry to your existing project](/docs/guides/existing-project).
 
 ## Build something useful

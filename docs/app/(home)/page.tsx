@@ -2,23 +2,19 @@ import Link from "next/link";
 import { createChecker } from "quarry/diagnostics";
 import { HighlightedCode } from "@/components/highlighted-code";
 import { docsRelease } from "@/lib/release";
+import { BuilderExample } from "./builder-example";
 import { SqlCheck } from "./sql-check";
+
+export const metadata = { alternates: { canonical: "/" } };
 
 const example = `SELECT count(event_type = 'purchase')
 FROM events
 WHERE tenant_id = 1`;
 
-const builder = `const query = db.selectFrom("events")
-  .where("tenant_id", "=", 1)
-  .selectExpr(eb => [
-    eb.fn.countIf(
-      eb.cmp("event_type", "=", "purchase")
-    ).as("purchases"),
-  ]);
-
-const rows = await query.execute();
-// Inferred: { purchases: string }[]
-// Result:   [{ purchases: "2" }]`;
+const counts = [
+  { label: "Purchases", expression: 'count().as("purchases")', field: "purchases", value: "2" },
+  { label: "Buyers", expression: 'uniqExact("user_id").as("buyers")', field: "buyers", value: "1" },
+];
 
 const recipes = [
   ["reminder-candidates", "Who signed up but never purchased?", "countIf · HAVING"],
@@ -35,118 +31,132 @@ export default function HomePage() {
   const initial = createChecker().checkSql(example);
   return (
     <main className="flex-1">
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-12 md:py-20 lg:grid-cols-2 lg:gap-16">
+      <section
+        id="typescript"
+        className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-12 md:py-20 lg:grid-cols-2 lg:gap-12"
+      >
         <div>
-          <p className={eyebrow}>Quarry / ClickHouse SQL + TypeScript</p>
-          <h1 className="mt-5 text-4xl font-semibold leading-[1.06] tracking-[-0.045em] sm:text-6xl">
-            The query ran.
-            <br />
-            Is the count right?
+          <p className={eyebrow}>Quarry · npm install quarry</p>
+          <h1 className="mt-5 text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.045em] sm:text-6xl">
+            A ClickHouse query builder for TypeScript.
           </h1>
           <p className="mt-6 max-w-lg text-lg leading-relaxed text-fd-muted-foreground">
-            Check existing ClickHouse SQL for mistakes that change the answer. Or build queries in
-            TypeScript with typed filters, inferred results and your own ClickHouse client.
+            Keep your <code>@clickhouse/client</code>. Compose filters, use native clauses like{" "}
+            <code>PREWHERE</code> and <code>LIMIT BY</code>, and let TypeScript infer the rows from
+            your selections.
           </p>
           <div className="my-7 flex flex-wrap gap-2 text-sm sm:gap-3 sm:text-base">
             <Link
-              href="/docs/guides/diagnostics"
+              href="/playground"
               className="rounded-lg bg-fd-foreground px-3 py-3 font-medium text-fd-background hover:opacity-85 sm:px-5"
             >
-              Check SQL files →
+              Try the builder →
             </Link>
             <Link
-              href="#typescript"
+              href="/docs/guides/getting-started"
               className="rounded-lg border border-fd-border px-3 py-3 font-medium hover:bg-fd-accent sm:px-5"
             >
-              Build in TypeScript ↓
+              Run the quickstart
             </Link>
           </div>
-          <p className="border-l-[3px] border-[#ffd322] pl-4 text-sm leading-6">
-            In the{" "}
-            <Link className={link} href="/docs/guides/getting-started">
-              sample data
+          <p className="text-sm leading-6 text-fd-muted-foreground">
+            <Link className={link} href="/docs/guides/existing-project">
+              Port one query
             </Link>
-            , tenant 1 has two signups and two purchases. Using <code>count</code> here reports{" "}
-            <strong>4 purchases</strong>. Try the fix or paste your own SELECT.
+            {" · "}
+            <Link className={link} href="/docs/concepts/choosing-quarry">
+              Compare builders
+            </Link>
+            {" · "}
+            <a className={link} href="https://github.com/oorestisime/quarry">
+              Star on GitHub
+            </a>
           </p>
         </div>
-        <SqlCheck example={example} initial={initial} />
+        <BuilderExample labels={counts.map(({ label }) => label)}>
+          {counts.map(({ field, expression, value }) => (
+            <div key={field}>
+              <HighlightedCode
+                language="typescript"
+                code={`const db = createClickHouseDB<DB>({ client });
+
+const rows = await db.selectFrom("events")
+  .prewhere("tenant_id", "=", 1)
+  .where("event_type", "=", "purchase")
+  .selectExpr(eb => [
+    eb.fn.${expression}
+  ])
+  .execute();
+
+// Inferred: { ${field}: string }[]`}
+                className="whitespace-pre-wrap break-words p-4 text-xs leading-6 sm:p-5 sm:text-[14px]"
+              />
+              <div className="border-t border-fd-border bg-fd-muted/40 px-5 py-4">
+                <p className={eyebrow}>Quickstart result</p>
+                <code className="mt-2 block text-sm">{`[{ ${field}: "${value}" }]`}</code>
+              </div>
+            </div>
+          ))}
+        </BuilderExample>
       </section>
 
       <section className="border-y border-fd-border bg-fd-muted/30">
         <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 md:grid-cols-2 lg:gap-16">
           <div>
-            <p className={eyebrow}>
-              Existing SQL · {docsRelease.published ? "CLI" : "Release preview"}
-            </p>
+            <p className={eyebrow}>Schema introspection</p>
             <h2 className="mt-3 text-2xl font-semibold tracking-tight">
-              Check a whole directory offline.
+              Start with your own tables.
             </h2>
             <p className="my-4 leading-relaxed text-fd-muted-foreground">
-              Run <code>quarry check</code> on SQL files or stdin. Add a schema snapshot and known
-              settings to catch mistakes like testing a default-filled join key for NULL.
+              Describe one table with a TypeScript interface or generate your types from ClickHouse.
+              Rename a selected column and TypeScript points to the code that still reads the old
+              name.
             </p>
-            <Link
-              className={link}
-              href="/docs/guides/diagnostics#generate-the-schema-automatically"
-            >
-              Generate a snapshot →
+            <Link className={link} href="/docs/guides/introspection">
+              Generate types →
             </Link>
           </div>
           <div>
-            <p className={eyebrow}>CI and coding agents</p>
+            <p className={eyebrow}>SQL and parameters</p>
             <h2 className="mt-3 text-2xl font-semibold tracking-tight">
-              Find the line that needs a fix.
+              See what goes to ClickHouse.
             </h2>
             <p className="my-4 leading-relaxed text-fd-muted-foreground">
-              <code>quarry check --json</code> reports the file, line, rule and suggested fix. A
-              warning exits 1. An unchecked input exits 2. Keep fixture tests for business rules
-              like which tenants should appear.
+              Inspect the query with <code>toSQL()</code>. Values travel separately as typed
+              parameters. Use the same builder for a chart, a filtered report or a streamed export.
             </p>
-            <Link className={link} href="/docs/guides/diagnostics#check-existing-sql">
-              Set up the CLI →
+            <Link className={link} href="/docs/recipes/optional-filters">
+              Compose optional filters →
             </Link>
           </div>
         </div>
       </section>
 
-      <section
-        id="typescript"
-        className="mx-auto grid max-w-6xl scroll-mt-14 items-center gap-10 px-6 py-16 lg:grid-cols-2 lg:gap-16"
-      >
+      <section className="mx-auto grid max-w-6xl scroll-mt-14 items-center gap-10 px-6 py-16 lg:grid-cols-2 lg:gap-16">
         <div>
-          <p className={eyebrow}>TypeScript · npm install quarry</p>
+          <p className={eyebrow}>Optional SQL diagnostics</p>
           <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Build the same count in TypeScript.
+            Would this query count four purchases or two?
           </h2>
           <p className="mt-5 leading-relaxed text-fd-muted-foreground">
-            Keep <code>@clickhouse/client</code>. Define your tables as interfaces or
-            <Link className={link} href="/docs/guides/introspection">
-              {" "}
-              generate types from ClickHouse
+            In the{" "}
+            <Link className={link} href="/docs/guides/getting-started">
+              sample data
             </Link>
-            . Change a selected column and TypeScript checks the code that reads it.
+            , tenant 1 has two signups and two purchases. This SQL counts every non-null comparison,
+            including both false results. It reports four.
           </p>
           <p className="my-5 leading-relaxed text-fd-muted-foreground">
-            Call <code>query.toSQL()</code> to see the SQL and bound parameters. The count comes
-            back as a string because Quarry requests quoted UInt64 values to preserve precision.
+            Try the fix or paste a SELECT. Quarry checks the SQL in your browser without running it.
+            The same checks work on SQL files and typed queries.
           </p>
           <div className="flex flex-wrap gap-5">
-            <Link className={link} href="/docs/guides/getting-started">
-              Run the quickstart →
-            </Link>
-            <Link className={link} href="/playground">
-              Try the builder →
+            <Link className={link} href="/docs/guides/diagnostics">
+              Check SQL in CI →
             </Link>
           </div>
         </div>
-        <div className="min-w-0 overflow-hidden rounded-xl border border-fd-border">
-          <HighlightedCode
-            language="typescript"
-            code={builder}
-            className="whitespace-pre-wrap break-words p-4 text-xs leading-6 sm:p-5 sm:text-[13px]"
-          />
-        </div>
+        <SqlCheck example={example} initial={initial} />
       </section>
 
       <section className="mx-auto max-w-6xl border-t border-fd-border px-6 py-12">

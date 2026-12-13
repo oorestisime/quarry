@@ -32,7 +32,15 @@ export function Playground() {
           .orderBy("e.created_at", "desc")
           .limit(limit);
   const compiled = query.toSQL();
-  const code = `const db = createClickHouseDB<DB>();
+  const code = `import { createClickHouseDB } from "quarry";
+
+interface DB {
+  events: {
+    tenant_id: number; user_id: string;
+    event_type: string; created_at: string;
+  };
+}
+const db = createClickHouseDB<DB>();
 
 let query = db
   .selectFrom("events as e")
@@ -58,7 +66,7 @@ result.toSQL();`;
           Interactive example
         </p>
         <h1 className="text-4xl font-semibold tracking-tight mb-4">
-          See the SQL before connecting.
+          Build a ClickHouse query in TypeScript.
         </h1>
         <p className="text-fd-muted-foreground text-lg">
           Change the filters and inspect the TypeScript, SQL, and parameters. These queries compile
@@ -122,6 +130,12 @@ result.toSQL();`;
           >
             Run the complete API →
           </Link>
+          <a
+            href="https://github.com/oorestisime/quarry"
+            className="block text-center text-sm underline underline-offset-4"
+          >
+            Star Quarry on GitHub
+          </a>
         </aside>
         <div className="min-w-0 space-y-5">
           <CodePanel label="TypeScript" language="typescript" code={code} />
