@@ -175,7 +175,7 @@ a clean result only covers the patterns below.
 | `datetime64-epoch-unit` | 13-digit positive integer to `toDateTime64` with scale 3 | `fromUnixTimestamp64Milli` for Unix milliseconds |
 | `unmerged-replacing-count` (advice) | Ungrouped row count on ReplacingMergeTree, `final=0`, no `FINAL` | Use `FINAL` when counting current rows |
 | `prewhere-before-final` | `FINAL` on a ReplacingMergeTree, `PREWHERE` references a column outside its simple sorting key | Move that term to `WHERE` |
-| `unordered-limit-by` (advice) | `LIMIT BY` with no `ORDER BY` in this SELECT | Order with a tie-breaker if you care which row wins |
+| `unordered-limit-by` (advice) | `LIMIT BY` without `ORDER BY` when the projection can vary within a group | Order with a tie-breaker if you care which row wins |
 | `nullable-extremum-value` (advice) | Nullable first argument to `argMax` or `argMin` | `argMax(tuple(value), revision).1` if the latest NULL must win |
 
 For example, consider two versions of the same account, first active then

@@ -15,12 +15,15 @@ CREATE TABLE events (id UInt32, tags Array(String), note Nullable(String), doc S
 CREATE TABLE users (id UInt32, label String, note Nullable(String), tags Array(String), attrs Map(String,String)) ENGINE=Memory;
 CREATE TABLE versions (id UInt32, revision UInt32) ENGINE=ReplacingMergeTree(revision) ORDER BY id;`;
 const setup = `${ddl}
+CREATE VIEW by_value AS SELECT {n:Nullable(UInt32)} AS n;
 INSERT INTO events VALUES (1,['a','b'],'a','{"src":""}'),(2,[],NULL,'{}'),(3,['c'],'c','{}');
 INSERT INTO users VALUES (1,'a',NULL,['a'],{'k':'x'}),(2,'b','b',[],{});
 SYSTEM STOP MERGES versions;
 INSERT INTO versions VALUES (1,1),(2,1);
 INSERT INTO versions VALUES (1,2);`;
 const { checkSql } = createChecker({ ddl });
+const view = "SELECT isNull(n) FROM by_value(n=NULL)";
+assert.deepEqual(checkSql(view), []);
 const ids = "[9007199254740993,NULL]";
 const boundSet = `SELECT count() FROM (SELECT arrayJoin(${ids}) AS x)
   WHERE x IN {ids:Array(Nullable(UInt64))} SETTINGS transform_null_in=`;
@@ -193,6 +196,16 @@ const prices = `SELECT toString(arraySort(groupArray(number))) FROM numbers(1,10
   WHERE toDecimal64(number/100.,2) != toDecimal64(number,2)/100`;
 for (const [version, digest] of Object.entries(versions)) {
   const queries = [["SELECT version()", version]];
+  queries.push([view, "1"]);
+  if (version.startsWith("26.9.")) {
+    for (const [sql, value] of [
+      ["SELECT NULL = SOME([NULL])", "1"],
+      ["SELECT NULL <> ALL([NULL])", "0"],
+    ]) {
+      assert.deepEqual(checkSql(sql), []);
+      queries.push([sql, value]);
+    }
+  }
   for (const [, suspect, before, fixed, after] of pairs)
     queries.push([suspect, before], [fixed, after]);
   // An unmatched row and a matched NULL are distinct cases. With the subcolumn
@@ -247,6 +260,6 @@ for (const [version, digest] of Object.entries(versions)) {
   queries.forEach(([sql, expected], i) => assert.equal(output[i], expected, `${version}: ${sql}`));
   console.log(
     version,
-    `${pairs.length} pairs and ${controls} setting controls passed. Exact decimal agreement (${affected.length}/10000 changed).`,
+    `${pairs.length} pairs and ${controls} controls passed. Exact decimal agreement (${affected.length}/10000 changed).`,
   );
 }

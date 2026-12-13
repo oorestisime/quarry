@@ -30,9 +30,16 @@ export type Report = (
   severity?: Diagnostic["severity"],
 ) => void;
 
-function* nodes(value: unknown, localScopeOnly = false): Generator<ASTNode> {
+function* nodes(
+  value: unknown,
+  localScopeOnly = false,
+  seen = new Set<object>(),
+): Generator<ASTNode> {
   if (!value || typeof value !== "object") return;
   if ("type" in value && "location" in value) {
+    // The parser expands BETWEEN into two comparisons sharing the same operand.
+    if (seen.has(value)) return;
+    seen.add(value);
     // Only traverse parser output. Lambda variables can shadow real columns.
     const node = value as ASTNode;
     if (
@@ -43,7 +50,7 @@ function* nodes(value: unknown, localScopeOnly = false): Generator<ASTNode> {
     yield node;
   }
   for (const [key, child] of Object.entries(value)) {
-    if (key !== "location" && key !== "parent") yield* nodes(child, localScopeOnly);
+    if (key !== "location" && key !== "parent") yield* nodes(child, localScopeOnly, seen);
   }
 }
 
@@ -160,9 +167,23 @@ export function inspect(
     const globalSettings = statement.settings ?? root?.settings;
     const nestedSettings = new Set<string>();
     const selects: SelectQueryNode[] = [];
+    const namedArguments = new Set<Expression>();
     for (const node of nodes(statement)) {
       if (node.type === "SelectQuery") selects.push(node);
       if (node.type === "WithElement") shadowed.add(node.name);
+      // Parameterized views use equality syntax for named arguments. Keep
+      // inspecting the values and the actual predicates in this SELECT.
+      if (node.type === "TableExpression" && node.table_function) {
+        for (const arg of node.table_function.arguments ?? []) {
+          if (
+            arg.type === "Function" &&
+            arg.is_operator &&
+            arg.name === "equals" &&
+            arg.arguments[0]?.type === "Identifier"
+          )
+            namedArguments.add(arg);
+        }
+      }
       if (node.type === "Settings" && node !== globalSettings) {
         for (const name of Object.keys(node.changes ?? {})) nestedSettings.add(name);
         for (const name of node.default_settings ?? []) nestedSettings.add(name);
@@ -185,6 +206,11 @@ export function inspect(
       if (
         node.type === "Function" &&
         ["equals", "notEquals"].includes(node.name) &&
+        !namedArguments.has(node) &&
+        // Quantified array comparisons can use has(), which can match NULL.
+        !node.arguments?.some(
+          (arg) => arg.type === "Function" && /^(some|any|all)$/i.test(arg.name),
+        ) &&
         node.arguments?.some((arg) => constant(arg, params)?.value === null)
       ) {
         report(
@@ -204,10 +230,23 @@ export function inspect(
       return tables.get(JSON.stringify([source.database, source.name]));
     }
     for (const query of selects) {
-      if (query.limit_by && !query.order_by?.length) {
+      // DISTINCT ON is represented as a synthetic LIMIT BY before the
+      // projection. BY ALL and projections of only key columns don't need
+      // a tie-breaker to choose between identical output rows.
+      const limit = query.limit_by;
+      if (
+        limit?.by.length &&
+        !query.order_by?.length &&
+        limit.length.location.start.offset > query.select[0].location.start.offset &&
+        !query.select.every(
+          (expr) =>
+            expr.type === "Identifier" &&
+            limit.by.some((key) => key.type === "Identifier" && key.name === expr.name),
+        )
+      ) {
         report(
           "unordered-limit-by",
-          query.limit_by.length,
+          limit.length,
           "LIMIT BY keeps the first rows it encounters. Add ORDER BY with a tie-breaker if the choice matters.",
           "advice",
         );

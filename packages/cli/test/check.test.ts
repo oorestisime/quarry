@@ -64,4 +64,31 @@ describe("quarry check", () => {
     expect(result.status).toBe(2);
     expect(JSON.parse(result.stdout)).toMatchObject([{ error: expect.any(String) }]);
   });
+
+  it("does not silently drop schema flags before the command", () => {
+    const entry = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+    const result = spawnSync(
+      process.execPath,
+      ["--import", "tsx", entry, "--schema=missing.json", "check", "-"],
+      { input: "SELECT 1", encoding: "utf8" },
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/Place options after/);
+  });
+
+  it("rejects corrupt snapshots without printing their contents", () => {
+    const directory = mkdtempSync(join(tmpdir(), "quarry-schema-"));
+    try {
+      const path = join(directory, "schema.json");
+      writeFileSync(path, "private-value");
+      const result = check(["--json", "--schema", path, "-"], "SELECT 1");
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stdout)).toMatchObject([
+        { error: expect.stringContaining("Invalid schema JSON") },
+      ]);
+      expect(result.stdout + result.stderr).not.toContain("private-value");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });

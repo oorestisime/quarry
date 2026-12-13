@@ -55,6 +55,7 @@ function files(paths: string[], ddl?: string): string[] {
 function check(rawArgs: string[]): FileResult[] {
   // citty builds the help page but accepts unknown flags. A misspelled setting
   // must not silently disable the corresponding rules.
+  if (process.argv[2] !== "check") throw new Error("Place options after the check command.");
   const { values, positionals } = parseArgs({ args: rawArgs, options, allowPositionals: true });
   const { ddl, schema, advice, json: _json, ...flags } = values;
   if (schema !== undefined && ddl !== undefined)
@@ -64,9 +65,19 @@ function check(rawArgs: string[]): FileResult[] {
     if (value !== "0" && value !== "1") throw new Error(`--${key} needs 0 or 1.`);
     settings[key.replaceAll("-", "_")] = Number(value);
   }
+  const snapshot = schema === undefined ? undefined : readFileSync(schema, "utf8");
+  let metadata;
+  if (snapshot !== undefined) {
+    try {
+      metadata = JSON.parse(snapshot);
+    } catch {
+      // Node's SyntaxError can include file contents. Don't copy them into CI logs.
+      throw new Error(`Invalid schema JSON in ${schema}. Use a snapshot from quarry introspect.`);
+    }
+  }
   const checker = createChecker({
     ddl: ddl === undefined ? undefined : readFileSync(ddl, "utf8"),
-    schema: schema === undefined ? undefined : JSON.parse(readFileSync(schema, "utf8")),
+    schema: metadata,
     settings,
   });
   return files(positionals, ddl).map((file) => {

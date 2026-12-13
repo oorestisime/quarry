@@ -61,6 +61,12 @@ const safe = [
   "SELECT 'label = NULL', 'count(x > 5)' /* LIMIT 1 BY id */",
   "SELECT label IS NULL, label IS NOT DISTINCT FROM NULL FROM users",
   "SELECT * FROM users ORDER BY revision DESC, id LIMIT 1 BY tenant",
+  "SELECT DISTINCT ON (tenant) * FROM users",
+  "SELECT tenant, id FROM users LIMIT 1 BY ALL",
+  "SELECT tenant, id FROM users LIMIT 1 BY tenant, id",
+  "SELECT * FROM users_by_label(label=NULL)",
+  "SELECT * FROM users_by_label(label={v:Nullable(String)})",
+  "SELECT NULL = SOME([NULL]), NULL <> ALL([NULL])",
   pre + "tenant=2 AND id=4 WHERE deleted=0",
   "SELECT id FROM users PREWHERE deleted=0",
   "SELECT id FROM users FINAL WHERE deleted=0",
@@ -191,6 +197,17 @@ describe("ClickHouse semantics", () => {
       { line: 1, column: 8, severity: "warning", rule: "count-predicate" },
       { line: 2, column: 16, severity: "warning", rule: "literal-null-comparison" },
       { line: 3, severity: "advice", rule: "unordered-limit-by" },
+    ]);
+  });
+
+  it("distinguishes view arguments from comparisons and checks shared operands once", () => {
+    const sql = `SELECT toUInt8(256) BETWEEN 0 AND 5
+FROM users_by_label(label={v:Nullable(String)}, age=toUInt8(258))
+WHERE label={v:Nullable(String)}`;
+    expect(checkSql(sql, { v: null })).toMatchObject([
+      { rule: "integer-conversion-overflow", line: 1 },
+      { rule: "integer-conversion-overflow", line: 2 },
+      { rule: "literal-null-comparison", line: 3 },
     ]);
   });
 
