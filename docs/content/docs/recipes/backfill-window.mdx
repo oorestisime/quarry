@@ -12,6 +12,8 @@ ends. `BETWEEN` would include both endpoints.
 
 Use the [shared setup](/docs/recipes#shared-setup) and `exportEvents` from the
 same file. The seed database interprets these `DateTime` strings in UTC.
+In production, set `session_timezone` to `UTC` when passing UTC boundaries.
+Otherwise the same strings can select a different window on another server.
 
 ```ts recipe="backfillWindow"
 ```

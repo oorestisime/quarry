@@ -11,7 +11,8 @@ in the same tenant. Use the [seeded events table](/docs/recipes#shared-setup).
 ```ts recipe="reminderCandidates"
 ```
 
-Import `param` from `quarry` to bind the count thresholds as `UInt64`.
+Plain `0` works for both thresholds. Here `param` from `quarry` pins the SQL
+parameter type to `UInt64` to match the counts.
 `eb.cmp()` checks the column and binds the event name. Keep both event types in
 the input: a `WHERE event_type = 'signup'` filter would hide every purchase.
 `HAVING` applies the two conditions after grouping by user.

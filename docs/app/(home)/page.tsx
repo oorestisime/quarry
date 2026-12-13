@@ -4,6 +4,12 @@ import { HighlightedCode } from "@/components/highlighted-code";
 
 const recipes = [
   ["reminder-candidates", "Reminder candidates", "Find signups with no purchases.", "countIf"],
+  [
+    "backfill-window",
+    "Backfill a time window",
+    "Replay adjacent batches without counting a boundary twice.",
+    "PREWHERE",
+  ],
   ["daily-activity", "Daily activity", "Group events into chart-ready daily counts.", "GROUP BY"],
   ["latest-event", "Latest event per user", "Find one recent event for each user.", "LIMIT BY"],
   ["optional-filters", "Dashboard filters", "Compose optional filters with typed inputs.", "WHERE"],
