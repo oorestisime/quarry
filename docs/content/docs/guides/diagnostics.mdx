@@ -3,21 +3,29 @@ title: Check for silent wrong results
 description: Catch ClickHouse-specific mistakes in SQL files or Quarry queries before execution.
 ---
 
-`count(status = 'active')` runs successfully, but it counts both true and false.
-Use `countIf(status = 'active')` to count matches. Quarry can flag this and
-other mistakes offline, before a query reaches ClickHouse.
+`count(event_type = 'purchase')` counts both true and false. On the quickstart
+data, that gives four purchases for tenant 1 instead of two. Use `countIf`
+to count matches. [Try the fix in your browser](/#check) or paste a SELECT
+of your own. The browser checks SQL locally without a schema or connection.
 
 ## Check existing SQL
 
-This preview is available from the source checkout. After `pnpm install` and
-`pnpm build:cli`, try:
+This is a source preview. The published 0.10.0 CLI does not have `check`.
+With Node 22 or 24, pnpm 10 and a Bash or Zsh shell, build it from `main`:
 
 ```bash
-echo "SELECT count(status = 'active') FROM users" | node packages/cli/dist/index.mjs check -
+git clone --depth 1 https://github.com/oorestisime/quarry.git
+cd quarry
+pnpm install --frozen-lockfile
+pnpm build:cli
+QUARRY_CLI="$PWD/packages/cli/dist/index.mjs"
+quarry() { node "$QUARRY_CLI" "$@"; }
+echo "SELECT count(event_type = 'purchase') FROM events WHERE tenant_id = 1" | quarry check -
 ```
 
-The CLI includes the parser. Once the local CLI is on your path, check one file
-or a directory of `.sql` files recursively:
+Expect a `count-predicate` warning and exit code 1. Change `count` to `countIf`
+and the command exits 0. The CLI includes the parser. In the same shell, move
+to your project and check one file or a directory of `.sql` files recursively:
 
 ```bash
 quarry check query.sql

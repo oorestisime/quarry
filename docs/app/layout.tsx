@@ -6,17 +6,17 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = {
   metadataBase: new URL("https://ch-quarry.vercel.app"),
   title: {
-    default: "Quarry — Type-safe ClickHouse query builder",
+    default: "Quarry — Check ClickHouse SQL and build typed queries",
     template: "%s | Quarry",
   },
   description:
-    "A ClickHouse-native TypeScript query builder with typed results, native query parameters, and explicit runtime semantics.",
+    "Check existing ClickHouse SQL for silent mistakes or build typed queries in TypeScript with your existing ClickHouse client.",
   openGraph: {
     type: "website",
     siteName: "Quarry",
-    title: "Quarry — Type-safe ClickHouse query builder",
+    title: "Quarry — Check ClickHouse SQL and build typed queries",
     description:
-      "Build type-safe ClickHouse queries without hiding ClickHouse behind an ORM.",
+      "Try a ClickHouse SQL check in your browser and build the corrected query in TypeScript.",
     images: ["/logo-q.png"],
   },
 };

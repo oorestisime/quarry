@@ -11,6 +11,8 @@ Open http://localhost:3000. `predev` and `prebuild` rebuild the core package aut
 
 ## Reader journey
 
+- `app/(home)/`: check SQL in the browser or open the typed builder playground.
+- `content/docs/guides/diagnostics.mdx`: run the offline checker on files, query builders and schema snapshots.
 - `content/docs/index.mdx`: start page and task navigation.
 - `content/docs/guides/getting-started.mdx`: seeded database through a running API.
 - `content/docs/guides/existing-project.mdx`: incremental adoption with the published API.
@@ -31,8 +33,10 @@ build, while explicit `title="..."` metadata takes precedence. Search, mobile
 navigation, copying, and type hovers remain Fumadocs components.
 
 Every fenced block needs a language (`ts`, `sql`, `json`, `bash`, or `text` for
-plain output and diagrams); the build rejects unlabelled blocks. Homepage and
-playground examples use `components/highlighted-code.tsx`, which renders on the
+plain output and diagrams); the build rejects unlabelled blocks. The homepage
+precomputes the sample finding at build time. Keep the parser behind the dynamic
+import in `sql-check.tsx` so only visitors who check SQL load it. Builder
+examples use `components/highlighted-code.tsx`, which renders on the
 server for static pages and updates in the browser for interactive examples.
 Both renderers share the light/dark themes in `lib/code-theme.ts`.
 
