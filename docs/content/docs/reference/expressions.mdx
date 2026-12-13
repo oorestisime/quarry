@@ -225,6 +225,11 @@ inputs. Numeric `quantile` returns `number | null` for the same empty-input reas
 | `eb.fn.max(value)`                  | `Expression<T>`                  | Maximum. Return type matches the input column type.               |
 | `eb.fn.quantile(level, value)`      | `Expression<number \| null>`     | Approximate numeric quantile; empty input is `null`. `level` must be between `0` and `1`. |
 
+**Nullable aggregate inputs (unreleased):** `sum` and `sumIf` can return `null`
+when the value is nullable and no non-null values contribute. `argMin` and
+`argMax` skip null ordering keys. If all keys are null, even a non-nullable
+value column can produce `null`. Check the result before using it.
+
 #### Distinct
 
 | Helper                                  | Returns              | Notes                                                   |
@@ -242,6 +247,23 @@ inputs. Numeric `quantile` returns `number | null` for the same empty-input reas
 | `eb.fn.anyLast(value)`    | `Expression<T>`      | Returns the last value seen in the group in insertion order.          |
 | `eb.fn.argMin(value, by)` | `Expression<T>`      | Returns `value` from the row where `by` is smallest.                  |
 | `eb.fn.argMax(value, by)` | `Expression<T>`      | Returns `value` from the row where `by` is largest.                   |
+
+#### Exact percentiles with missing data (unreleased)
+
+`count()` counts rows. `count(value)` counts only non-null samples.
+`quantileExactOrNull(level, value)` keeps the input's result type and returns
+`null` when no samples contribute. For a `Nullable(UInt32)` latency column,
+the result below is `{ samples: string; p95: number | null }`.
+
+```ts
+db.selectFrom("events").selectExpr((eb) => [
+  eb.fn.count("latency_ms").as("samples"),
+  eb.fn.quantileExactOrNull(0.95, "latency_ms").as("p95"),
+]);
+```
+
+Use a level between 0 and 1. Exact quantiles store all samples in memory.
+Use `quantile` when an approximation is acceptable.
 
 #### Example: combining aggregates
 
@@ -346,7 +368,16 @@ diffs, relative offsets, and compact integer date keys.
 | `eb.fn.toYYYYMM(value)`                | `Expression<number>` | Compact `UInt32` year/month key.                               |
 | `eb.fn.toYYYYMMDD(value)`              | `Expression<number>` | Compact `UInt32` year/month/day key.                           |
 
-Accepted units for `dateDiff`, `dateAdd`, and `dateSub` are:
+**Unreleased:** `eb.fn.age(unit, start, end)` counts completed units, unlike
+`dateDiff`, which counts boundaries. Use `age("year", "birth_date", eb.fn.today())`
+for birthdays. `eb.fn.toUnixTimestamp64Milli(value)` converts a `DateTime64`
+to epoch milliseconds. ClickHouse requires `DateTime64`, even though `DateTime`
+and `DateTime64` share the same TypeScript representation. Quarry checks the
+input when the physical type is known. For a `DateTime` column, pass
+`eb.fn.toDateTime64("created_at", 3)`.
+Both functions return `Int64` (a string in Quarry), or `null` for a null input.
+
+Accepted units for `age`, `dateDiff`, `dateAdd`, and `dateSub` are:
 `nanosecond`, `microsecond`, `millisecond`, `second`, `minute`, `hour`,
 `day`, `week`, `month`, `quarter`, and `year`. Uppercase forms such as
 `"DAY"` also work.
@@ -438,6 +469,20 @@ db
   ]);
 ```
 
+**Unreleased:** `eb.fn.multiIf(branches, fallback)` takes one or more `[condition, result]`
+pairs. The first true condition wins; a null condition is treated as false.
+Use `eb.val()` for literal labels. ClickHouse must be able to convert all
+results to a common type.
+
+```ts
+db.selectFrom("users").selectExpr((eb) => [
+  eb.fn.multiIf([
+    [eb.fn.isNull("nickname"), eb.val("missing")],
+    [eb.fn.has("tags", "trial"), eb.val("trial")],
+  ], eb.val("regular")).as("segment"),
+]);
+```
+
 ### Math helpers
 
 | Helper                        | Returns              | Notes                                                   |
@@ -458,6 +503,22 @@ db
 ```
 
 ### Array helpers
+
+**Unreleased:** `eb.fn.tuple(...values)` preserves each position's type, including nullable
+members. Use it for composite keys, e.g.
+`eb.fn.uniqExact(eb.fn.tuple("tenant_id", "user_id"))`.
+
+**Unreleased:** `eb.fn.splitByChar(separator, value)` takes a single-byte separator and a
+non-null string column or expression. Use `ifNull` first for nullable strings.
+`arrayElement` uses one-based positions; negative indices count from the end.
+An out-of-range index returns the element type's default (`""` for `String`).
+Quarry rejects zero and non-integer indices.
+
+```ts
+db.selectFrom("events").selectExpr((eb) => [
+  eb.fn.arrayElement(eb.fn.splitByChar(":", "event_id"), 1).as("prefix"),
+]);
+```
 
 | Helper                            | Returns              | Notes                                                   |
 | --------------------------------- | -------------------- | ------------------------------------------------------- |
@@ -483,6 +544,17 @@ db
 ```
 
 ### String helpers
+
+**Unreleased:** `eb.fn.position("route", text)` binds `text` as a literal
+substring. Unlike `like`, `%` and `_` have no special meaning. The result is a
+one-based byte offset as a `UInt64` string, `"0"` for no match, or `null` for
+a null input.
+
+```ts
+db.selectFrom("events")
+  .where((eb) => eb.cmp(eb.fn.position("route", text), ">", param(0, "UInt64")))
+  .select("id");
+```
 
 | Helper                                       | Returns              |
 | -------------------------------------------- | -------------------- |

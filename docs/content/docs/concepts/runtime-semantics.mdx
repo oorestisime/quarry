@@ -52,14 +52,14 @@ When using `toSQL()` with another execution path, preserve these format settings
 
 ## `UInt64` and `count()` come back as strings
 
-The `@clickhouse/client` driver returns 64-bit integer types as **JavaScript
-strings** under `JSONEachRow`, because they cannot fit in a JS `number`
-without precision loss.
+Quarry requests `output_format_json_quote_64bit_integers = 1` so the driver
+returns **JavaScript strings** without precision loss. Server defaults differ:
+when migrating a raw query, compare the response under the original settings.
 
 This affects:
 
 - `UInt64` columns
-- `Int64` columns (depending on driver settings)
+- `Int64` columns
 - `count()`, `sum()`, and any aggregate that returns a 64-bit integer
 - the `length(array)` array helper
 
@@ -75,6 +75,25 @@ const rows = await db
 // rows[0].tag_count is `string`, not `number`
 ```
 
+## Binding large IDs
+
+Quarry infers `Int64` for a `bigint` without a runtime type. For unsigned IDs
+above `2^63 - 1`, specify the type explicitly. Start with a `bigint` or an
+exact integer string: converting an already rounded JS number cannot restore it.
+
+```ts
+const id = 9223372036854775808n;
+const users = db.selectFrom("users").select("id");
+const byId = users.where("id", "=", param(id, "UInt64"));
+const byIds = users.where("id", "in", param([id], "Array(UInt64)"));
+```
+
+In the unreleased build, out-of-range integer parameters and unsafe JS numbers
+bound as integers throw during compilation. For arrays of exact integer strings
+or bigints, `toSQL().params` contains ClickHouse array text such as
+`"[9223372036854775808]"`. The client sends it as a bound parameter and
+the compiled query remains JSON-serializable.
+
 ## `DateTime64` is a string
 
 `DateTime64(N)` columns also come back as strings under the default JSON
@@ -84,8 +103,9 @@ formats. If you need a `Date` object, parse it on the JavaScript side.
 
 By contrast, `Decimal(18, 2)` and friends come back as JS `number`. This is
 fine for many analytics use cases but is a precision risk for anything
-financial. If you need exact decimals, cast or convert on the SQL side or
-deserialize through a decimal library.
+financial. For an exact result, select `eb.fn.toString("amount").as("amount")`
+and pass the returned string to a decimal library. Converting after JSON parsing
+cannot recover lost digits.
 
 ## `groupArray(...)` removes `NULL` values
 

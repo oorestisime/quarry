@@ -325,6 +325,11 @@ describe("query builder validation", () => {
           .selectFrom("typed_samples as t")
           .selectExpr((eb) => [eb.fn.quantile(level, "t.amount").as("bad_quantile")]),
       ).toThrow("quantile level must be a finite number between 0 and 1.");
+      expect(() =>
+        db
+          .selectFrom("typed_samples")
+          .selectExpr((eb) => [eb.fn.quantileExactOrNull(level, "amount").as("bad_p95")]),
+      ).toThrow("quantile level must be a finite number between 0 and 1.");
     }
   });
 
@@ -528,6 +533,36 @@ describe("query builder validation", () => {
 
     expect(query.query).toBe("SELECT now64(3) AS current_time_precise FROM typed_samples AS t");
     expect(query.params).toEqual({});
+  });
+
+  it("rejects invalid JavaScript calls even without TypeScript checking the arguments", () => {
+    const { fn } = new ExpressionBuilder<{ t: QueryBuilderTestDB["typed_samples"] }>();
+    // @ts-expect-error a tuple cannot be empty
+    expect(() => fn.tuple()).toThrow(/at least one value/);
+    // @ts-expect-error multiIf needs a condition in addition to the fallback
+    expect(() => fn.multiIf([], "label")).toThrow(/at least one branch/);
+    // @ts-expect-error unknown units must not become SQL literals
+    expect(() => fn.age("fortnight", "created_at", fn.now())).toThrow(
+      /Unsupported date\/time unit/,
+    );
+    expect(() => fn.toDateTime64("created_at", 10)).toThrow(/precision/);
+  });
+
+  it("rejects invalid array positions and multi-byte separators before execution", () => {
+    for (const index of [0, 0.1, Infinity]) {
+      expect(() =>
+        db
+          .selectFrom("typed_samples")
+          .selectExpr((eb) => [eb.fn.arrayElement("tags", index).as("tag")]),
+      ).toThrow(/nonzero safe integers/);
+    }
+    for (const separator of ["", "::", "é"]) {
+      expect(() =>
+        db
+          .selectFrom("typed_samples")
+          .selectExpr((eb) => [eb.fn.splitByChar(separator, "label").as("parts")]),
+      ).toThrow(/single-byte/);
+    }
   });
 
   it("compiles date/time function expressions", () => {

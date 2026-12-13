@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createClickHouseDB,
+  param,
   type ClickHouseDate,
   type ClickHouseDate32,
   type ClickHouseDateTime,
@@ -90,6 +91,42 @@ describe("db types integration", () => {
     }
 
     await stopClickHouse(context);
+  });
+
+  it("matches UInt64 IDs above Int64 range with explicit scalar and array bindings", async () => {
+    const { client } = getContext();
+    const first = 2n ** 63n;
+    const ids = [first, 2n ** 64n - 1n];
+    await client.insert({
+      table: "typed_alias_users",
+      format: "JSONEachRow",
+      values: ids.map((id) => ({ unsigned_total: String(id) })),
+    });
+    const users = db
+      .selectFrom("typed_alias_users")
+      .select("unsigned_total")
+      .orderBy("unsigned_total");
+    await expect(users.where("unsigned_total", "=", first).execute({ client })).rejects.toThrow(
+      /Int64 range/,
+    );
+    await expect(
+      users.where("unsigned_total", "=", param(first, "UInt64")).execute({ client }),
+    ).resolves.toEqual([{ unsigned_total: "9223372036854775808" }]);
+    await expect(
+      users.where("unsigned_total", "in", param(ids, "Array(UInt64)")).execute({ client }),
+    ).resolves.toEqual(ids.map((id) => ({ unsigned_total: String(id) })));
+    await expect(
+      users
+        .where("unsigned_total", "in", param(ids.map(String), "Array(UInt64)"))
+        .execute({ client }),
+    ).resolves.toEqual(ids.map((id) => ({ unsigned_total: String(id) })));
+    const nested = [[String(first), null], ["42"]];
+    const rows = await db
+      .selectFrom("typed_alias_users")
+      .selectExpr((eb) => [eb.val(param(nested, "Array(Array(Nullable(UInt64)))")).as("ids")])
+      .limit(1)
+      .execute({ client });
+    expect(rows).toEqual([{ ids: nested }]);
   });
 
   it("round-trips typed table inserts through runtime-backed alias values", async () => {

@@ -76,7 +76,14 @@ try {
       out: "db.ts",
     }),
   );
-  run(executable, ["introspect", "--config", "quarry.introspect.json"]);
+  const introspect = ["introspect", "--config", "quarry.introspect.json"];
+  await writeFile(join(temporary, "db.ts"), "existing schema");
+  assert.throws(
+    () => execFileSync(executable, [...introspect, "--check"], { cwd: temporary, stdio: "pipe" }),
+    /Unknown introspect option: --check/,
+  );
+  assert.equal(await readFile(join(temporary, "db.ts"), "utf8"), "existing schema");
+  run(executable, [...introspect, "-d", "default", "--include-pattern", "^events$"]);
   const schema = await readFile(join(temporary, "db.ts"), "utf8");
   assert.match(schema, /Generated</);
   assert.match(schema, /GeneratedAlways</);

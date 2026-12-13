@@ -49,6 +49,23 @@ describe("decimal runtime validation", () => {
     await stopClickHouse(context);
   });
 
+  it("preserves exact money when projected as text before JSON parsing", async () => {
+    const client = getContext().client;
+    await client.insert({
+      table: "decimal_runtime_samples",
+      format: "JSONEachRow",
+      values: [{ id: 1, amount_d18: "9007199254740993.01", amount_d38: "-9007199254740993.0123" }],
+    });
+    const rows = await db
+      .selectFrom("decimal_runtime_samples")
+      .selectExpr((eb) => [
+        eb.fn.toString("amount_d18").as("amount"),
+        eb.fn.toString("amount_d38").as("adjustment"),
+      ])
+      .execute({ client });
+    expect(rows).toEqual([{ amount: "9007199254740993.01", adjustment: "-9007199254740993.0123" }]);
+  });
+
   it("returns moderate Decimal columns as numbers through JSONEachRow", async () => {
     await getContext().client.insert({
       table: "decimal_runtime_samples",

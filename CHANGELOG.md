@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `position` for literal search and `count(value)` with `quantileExactOrNull` for nullable measurements.
+- Add `age` and `toUnixTimestamp64Milli` for completed intervals and millisecond timestamps.
+- Add `multiIf`, `tuple`, `splitByChar` and `arrayElement` for classification, composite keys and one-based lookups.
+
 ### Fixed
 
+- Preserve literal backslashes in quoted ClickHouse function arguments and settings.
+- Reject undeclared CLI flags before introspection can overwrite a schema.
+- Bind arrays of integer strings and bigints as exact ClickHouse array text. Plain numeric arrays keep their existing representation.
 - Pass range dictionary lookup arguments in ClickHouse order in `dictGetOrDefault`.
 - Preserve milliseconds and UTC for inferred JavaScript Date parameters. Compare inferred Date arrays without narrowing timestamp precision.
 - Apply the SELECT join policy to INSERT SELECT execution, including inherited client settings and conflicting overrides.
@@ -17,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Type correction:** `sum` and `sumIf` include `null` for nullable inputs. `argMin` and `argMax` also include `null` for nullable ordering keys. Handle a missing result when all contributing values or keys are null.
+- Reject out-of-range integer parameters and unsafe JS numbers bound to integers instead of silently wrapping or rounding. For unsigned IDs above the signed 64-bit range, use `param(id, "UInt64")` with a bigint or an exact integer string.
 - **Breaking:** Quarry's independent client interface now describes both `JSONEachRow` and `JSON` query results, so totals execution no longer bypasses the client contract. The official client remains compatible; explicitly typed custom query implementations must support both formats. Insert and command methods remain optional, with no new driver or Node type dependencies.
 - **Breaking:** expression value and predicate types are now structurally enforced. Invalid helper arguments previously accepted through `eb.ref()` or aliases produce TypeScript errors.
 - **Breaking:** cast results preserve nullable input types. `avg`, `avgIf`, and numeric `quantile` return `number | null` because empty results serialize as null. Typed execution requires `output_format_json_quote_denormals = 0`.

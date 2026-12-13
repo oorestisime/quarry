@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { createClickHouseDB } from "../src";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { createClickHouseDB, type InferResult } from "../src";
 import {
   advancedAggregateFunctionsCase,
   aggregateFunctionsCase,
@@ -15,6 +15,7 @@ import {
   dictGetCase,
   dictGetOrDefaultCase,
   dictHasCase,
+  type eventClassificationCase,
   finalPrewhereSettingsCase,
   groupByAggregateCase,
   groupByHavingCase,
@@ -28,20 +29,55 @@ import {
   jsonExtractCase,
   leftArrayJoinCase,
   limitByCase,
+  type literalPositionCase,
   multiConditionJoinCase,
   multipleArrayJoinsCase,
   multipleCtesCase,
+  type nullableMeasuresCase,
+  type nullableTimeCase,
   nullFunctionsCase,
+  productionCases,
   selectAllCase,
   selectAllForAliasCase,
   setQueryCaseDb,
   simpleSelectCase,
   type SpikeDB,
   stringFunctionsCase,
+  type tupleCursorCase,
   typeCastFunctionsCase,
   whereRefCase,
+  type wideIntegerLookupCase,
   withTotalsCase,
 } from "./cases";
+
+// A valid fixture row alone won't catch a result widening to unknown or an extra union member.
+expectTypeOf<InferResult<ReturnType<typeof tupleCursorCase.build>>>().toEqualTypeOf<{
+  identity: [number, string | null];
+}>();
+expectTypeOf<InferResult<ReturnType<typeof eventClassificationCase.build>>>().toEqualTypeOf<{
+  day: string;
+  segment: string;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof nullableTimeCase.build>>>().toEqualTypeOf<{
+  years: string | null;
+  epoch_ms: string | null;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof literalPositionCase.build>>>().toEqualTypeOf<{
+  id: number;
+  offset_bytes: string;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof nullableMeasuresCase.build>>>().toEqualTypeOf<{
+  id: number;
+  samples: string;
+  p95: number | null;
+  total: number | string | null;
+  positive: number | string | null;
+  first: string | null;
+  last: string | null;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof wideIntegerLookupCase.build>>>().toEqualTypeOf<{
+  big_user_id: string;
+}>();
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +121,7 @@ const cases = [
   withTotalsCase,
   advancedAggregateFunctionsCase,
   multipleArrayJoinsCase,
+  ...productionCases,
 ];
 
 function normalizeSql(sql: string): string {

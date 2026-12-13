@@ -83,10 +83,24 @@ const introspectCommand = defineCommand({
       description: "Path to a JSON introspection config file.",
     },
   },
-  async run({ args }) {
+  async run({ args, cmd }) {
     const stopSpinner = startSpinner("Introspecting ClickHouse schema...");
 
     try {
+      // citty accepts undeclared flags. Never let a typo turn a check into a write.
+      const options = new Set<string>();
+      for (const [name, definition] of Object.entries(cmd.args ?? {})) {
+        options.add(name);
+        options.add(name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`));
+        if (definition.alias) options.add(definition.alias);
+      }
+      for (const key of Object.keys(args)) {
+        if (key !== "_" && !options.has(key)) {
+          throw new Error(`Unknown introspect option: ${key.length === 1 ? "-" : "--"}${key}`);
+        }
+      }
+      if (args._.length) throw new Error("Introspect does not accept positional arguments.");
+
       const resolvedArgs = await resolveIntrospectionArgs(args);
       const result = await introspectDatabase(resolvedArgs);
       stopSpinner();
@@ -119,6 +133,11 @@ const main = defineCommand({
   },
   subCommands: {
     introspect: introspectCommand,
+  },
+  setup({ rawArgs }) {
+    if (rawArgs[0]?.startsWith("-")) {
+      throw new Error("Place options after the introspect command.");
+    }
   },
 });
 

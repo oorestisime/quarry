@@ -33,6 +33,7 @@ import {
   arrayFunctionsCase,
   dateTimeFunctionsCase,
   nullFunctionsCase,
+  productionCases,
   selectAllCase,
   selectAllForAliasCase,
   simpleSelectCase,
@@ -96,6 +97,13 @@ describe("clickhouse integration", () => {
   afterAll(async () => {
     await stopClickHouse(context);
   });
+
+  for (const queryCase of productionCases) {
+    it(queryCase.name, async () => {
+      const rows = await queryCase.build().execute({ client: getContext().client });
+      expect(rows).toEqual(queryCase.expectedRows);
+    });
+  }
 
   it(simpleSelectCase.name, async () => {
     const rows = await simpleSelectCase.build().execute({ client: getContext().client });

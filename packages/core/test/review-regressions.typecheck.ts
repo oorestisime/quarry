@@ -1,3 +1,4 @@
+import type { Equal, Expect } from "./assertions.typecheck.js";
 import {
   createClickHouseDB,
   type AliasedExpression,
@@ -54,6 +55,45 @@ function consumeNullableCasts(row: NullableCastRow) {
 }
 
 void consumeNullableCasts;
+
+const aggregateQuery = db.selectFrom("users").selectExpr((eb) => {
+  const missing = eb.fn.nullIf("id", 1);
+  return [
+    eb.fn.sum(missing).as("total"),
+    eb.fn.sumIf(missing, eb.cmp("id", ">", 0)).as("filtered"),
+    eb.fn.argMin("email", missing).as("first"),
+    eb.fn.argMax("email", missing).as("last"),
+    eb.fn.argMax("email", "id").as("present"),
+    eb.fn.sum("id").as("all"),
+  ];
+});
+
+function consumeAggregates(row: InferResult<typeof aggregateQuery>) {
+  // @ts-expect-error a nullable input can produce a null sum
+  row.total.toString();
+  // @ts-expect-error filtering does not guarantee a non-null input
+  row.filtered.toString();
+  // @ts-expect-error a non-null value can have a nullable ordering key
+  row.first.toUpperCase();
+  // @ts-expect-error argMax skips rows with a null ordering key too
+  row.last.toUpperCase();
+  row.present.toUpperCase();
+  row.all.toString();
+}
+void consumeAggregates;
+type AggregateResult = Expect<
+  Equal<
+    InferResult<typeof aggregateQuery>,
+    {
+      total: number | string | null;
+      filtered: number | string | null;
+      first: string | null;
+      last: string | null;
+      present: string;
+      all: number | string;
+    }
+  >
+>;
 
 const castSubquery = db
   .selectFrom(nullableCasts.as("c"))

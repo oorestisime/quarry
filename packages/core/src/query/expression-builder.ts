@@ -108,6 +108,9 @@ type ArrayInput<Scope extends ScopeMap> =
   | ArrayColumnRef<Scope>
   | Expression<readonly unknown[], unknown>;
 
+type ArrayItem<Scope extends ScopeMap, Input extends ArrayInput<Scope>> =
+  ResolveValueInput<Scope, Input> extends readonly (infer Item)[] ? Item : never;
+
 type EmptyableInput<Scope extends ScopeMap> =
   | EmptyableColumnRef<Scope>
   | Expression<string, unknown>
@@ -223,6 +226,17 @@ type ResolveStringValueInput<Value> =
 
 type MaybeNullable<Result, Output> = null extends Result ? Output | null : Output;
 
+type SumResult<Scope extends ScopeMap, Value extends ValueInput<Scope>> = MaybeNullable<
+  ResolveValueInput<Scope, Value>,
+  number | string
+>;
+
+type ExtremumResult<
+  Scope extends ScopeMap,
+  Value extends ValueInput<Scope>,
+  By extends ValueInput<Scope>,
+> = MaybeNullable<ResolveValueInput<Scope, By>, ResolveValueInput<Scope, Value>>;
+
 type CastExpression<Scope extends ScopeMap, Value, Output, Where = Output> = Expression<
   MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, Output>,
   MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, Where>
@@ -248,6 +262,10 @@ type ResolveValueInputs<Scope extends ScopeMap, Values extends readonly ValueInp
   [Index in keyof Values]: ResolveValueInput<Scope, Values[Index]>;
 };
 
+type ConditionalBranches<Scope extends ScopeMap> = NonEmpty<
+  readonly [Expression<unknown>, ValueInput<Scope>]
+>;
+
 type AllNullable<Types extends readonly unknown[]> = Types extends readonly [
   infer Head,
   ...infer Tail,
@@ -265,7 +283,7 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   rowNumber(): Expression<string>;
   rank(): Expression<string>;
   denseRank(): Expression<string>;
-  count(): Expression<string, WideIntegerInput>;
+  count(value?: ValueInput<Scope>): Expression<string, WideIntegerInput>;
   countIf(condition: Expression<unknown>): Expression<string, WideIntegerInput>;
   now(): Expression<string, string | Date>;
   today(): Expression<string, string | Date>;
@@ -273,8 +291,11 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     column: ColumnRef<Scope> | Expression<unknown>,
     key: string,
   ): Expression<string>;
-  sum(value: ValueInput<Scope>): Expression<number | string>;
-  sumIf(value: ValueInput<Scope>, condition: Expression<unknown>): Expression<number | string>;
+  sum<Value extends ValueInput<Scope>>(value: Value): Expression<SumResult<Scope, Value>>;
+  sumIf<Value extends ValueInput<Scope>>(
+    value: Value,
+    condition: Expression<unknown>,
+  ): Expression<SumResult<Scope, Value>>;
   avg(value: ValueInput<Scope>): Expression<number | null>;
   avgIf(value: ValueInput<Scope>, condition: Expression<unknown>): Expression<number | null>;
   min<Value extends ValueInput<Scope>>(value: Value): Expression<ResolveValueInput<Scope, Value>>;
@@ -292,15 +313,19 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   anyLast<Value extends ValueInput<Scope>>(
     value: Value,
   ): Expression<ResolveValueInput<Scope, Value>>;
-  argMin<Value extends ValueInput<Scope>>(
+  argMin<Value extends ValueInput<Scope>, By extends ValueInput<Scope> = ValueInput<Scope>>(
     value: Value,
-    by: ValueInput<Scope>,
-  ): Expression<ResolveValueInput<Scope, Value>>;
-  argMax<Value extends ValueInput<Scope>>(
+    by: By,
+  ): Expression<ExtremumResult<Scope, Value, By>>;
+  argMax<Value extends ValueInput<Scope>, By extends ValueInput<Scope> = ValueInput<Scope>>(
     value: Value,
-    by: ValueInput<Scope>,
-  ): Expression<ResolveValueInput<Scope, Value>>;
+    by: By,
+  ): Expression<ExtremumResult<Scope, Value, By>>;
   quantile(level: number, value: ValueInput<Scope>): Expression<number | null>;
+  quantileExactOrNull<Value extends ValueInput<Scope>>(
+    level: number,
+    value: Value,
+  ): Expression<ResolveValueInput<Scope, Value> | null>;
   toInt32<Value extends ExpressionInput<Scope>>(value: Value): CastExpression<Scope, Value, number>;
   toInt64<Value extends ExpressionInput<Scope>>(
     value: Value,
@@ -327,11 +352,20 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     value: Value,
     precision: number,
   ): CastExpression<Scope, Value, string, string | Date>;
+  /** Requires DateTime64. For DateTime or text, use toDateTime64(value, 3) first. */
+  toUnixTimestamp64Milli<Value extends StringInput<Scope>>(
+    value: Value,
+  ): CastExpression<Scope, Value, string, WideIntegerInput>;
   toStartOfMonth(value: ExpressionInput<Scope>): Expression<string>;
   toStartOfWeek(value: ExpressionInput<Scope>): Expression<string>;
   toStartOfDay(value: ExpressionInput<Scope>): Expression<string>;
   toStartOfYear(value: ExpressionInput<Scope>): Expression<string>;
   formatDateTime(value: ExpressionInput<Scope>, format: string): Expression<string>;
+  age<Start extends StringInput<Scope>, End extends StringInput<Scope>>(
+    unit: DateTimeUnitInput,
+    start: Start,
+    end: End,
+  ): CastExpression<Scope, Start | End, string, WideIntegerInput>;
   dateDiff(
     unit: DateTimeUnitInput,
     start: ExpressionInput<Scope>,
@@ -360,6 +394,17 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     value: Value,
     scale: number,
   ): CastExpression<Scope, Value, number>;
+  tuple<Values extends NonEmpty<ValueInput<Scope>>>(
+    ...values: Values
+  ): Expression<ResolveValueInputs<Scope, Values>>;
+  splitByChar<Value extends StringInput<Scope>>(
+    separator: string,
+    value: Value & (null extends ResolveValueInput<Scope, Value> ? never : unknown),
+  ): Expression<string[]>;
+  arrayElement<Input extends ArrayInput<Scope>>(
+    array: Input,
+    index: number,
+  ): Expression<ArrayItem<Scope, Input>>;
   has<Ref extends ArrayColumnRef<Scope>>(
     array: Ref,
     element:
@@ -411,6 +456,12 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   notEmpty<Value extends EmptyableInput<Scope>>(
     value: Value,
   ): Expression<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>;
+  position<Value extends StringInput<Scope>, Needle extends StringValueInput>(
+    value: Value,
+    needle: Needle,
+  ): Expression<
+    MaybeNullable<ResolveValueInput<Scope, Value> | ResolveStringValueInput<Needle>, string>
+  >;
   like<Value extends StringInput<Scope>, Pattern extends StringValueInput>(
     value: Value,
     pattern: Pattern,
@@ -457,6 +508,10 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     then: Then,
     elseValue: Else,
   ): Expression<ResolveValueInput<Scope, Then> | ResolveValueInput<Scope, Else>>;
+  multiIf<const Branches extends ConditionalBranches<Scope>, Else extends ValueInput<Scope>>(
+    branches: Branches,
+    fallback: Else,
+  ): Expression<ResolveValueInput<Scope, Branches[number][1] | Else>>;
   least<Values extends readonly [ValueInput<Scope>, ...ValueInput<Scope>[]]>(
     ...values: Values
   ): Expression<ResolveValueInputs<Scope, Values>[number]>;
@@ -544,7 +599,12 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     rowNumber: () => this.callFunction<string>("row_number", [], "UInt64"),
     rank: () => this.callFunction<string>("rank", [], "UInt64"),
     denseRank: () => this.callFunction<string>("dense_rank", [], "UInt64"),
-    count: () => this.callFunction<string, string | number | bigint>("count", [], "UInt64"),
+    count: (value?: ValueInput<Scope>) =>
+      this.callFunction<string, WideIntegerInput>(
+        "count",
+        value === undefined ? [] : [this.toExpr(value)],
+        "UInt64",
+      ),
     countIf: (condition: Expression<unknown>) =>
       this.callFunction<string, string | number | bigint>("countIf", [condition.node], "UInt64"),
     now: () => this.callFunction<string, string | Date>("now", [], "DateTime"),
@@ -555,10 +615,10 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         [this.toExpr(column), this.toStringLiteral(key)],
         "String",
       ),
-    sum: (value: ValueInput<Scope>) =>
-      this.callFunction<number | string>("sum", [this.toExpr(value)]),
-    sumIf: (value: ValueInput<Scope>, condition: Expression<unknown>) =>
-      this.callFunction<number | string>("sumIf", [this.toExpr(value), condition.node]),
+    sum: <Value extends ValueInput<Scope>>(value: Value) =>
+      this.callFunction<SumResult<Scope, Value>>("sum", [this.toExpr(value)]),
+    sumIf: <Value extends ValueInput<Scope>>(value: Value, condition: Expression<unknown>) =>
+      this.callFunction<SumResult<Scope, Value>>("sumIf", [this.toExpr(value), condition.node]),
     avg: (value: ValueInput<Scope>) =>
       this.callFunction<number | null>("avg", [this.toExpr(value)], "Float64"),
     avgIf: (value: ValueInput<Scope>, condition: Expression<unknown>) =>
@@ -607,30 +667,31 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         [this.toExpr(value)],
         this.resolveValueClickHouseType(value),
       ),
-    argMin: <Value extends ValueInput<Scope>>(value: Value, by: ValueInput<Scope>) =>
-      this.callFunction<ResolveValueInput<Scope, Value>, ResolveValueInput<Scope, Value>>(
+    argMin: <Value extends ValueInput<Scope>, By extends ValueInput<Scope>>(value: Value, by: By) =>
+      this.callFunction<ExtremumResult<Scope, Value, By>>(
         "argMin",
         [this.toExpr(value), this.toExpr(by)],
-        this.resolveValueClickHouseType(value),
+        this.resolveExtremumType(value, by),
       ),
-    argMax: <Value extends ValueInput<Scope>>(value: Value, by: ValueInput<Scope>) =>
-      this.callFunction<ResolveValueInput<Scope, Value>, ResolveValueInput<Scope, Value>>(
+    argMax: <Value extends ValueInput<Scope>, By extends ValueInput<Scope>>(value: Value, by: By) =>
+      this.callFunction<ExtremumResult<Scope, Value, By>>(
         "argMax",
         [this.toExpr(value), this.toExpr(by)],
-        this.resolveValueClickHouseType(value),
+        this.resolveExtremumType(value, by),
       ),
-    quantile: (level: number, value: ValueInput<Scope>) => {
-      if (!Number.isFinite(level) || level < 0 || level > 1) {
-        throw new Error("quantile level must be a finite number between 0 and 1.");
-      }
-
-      return this.callParametricFunction<number | null>(
+    quantile: (level: number, value: ValueInput<Scope>) =>
+      this.callParametricFunction<number | null>(
         "quantile",
-        [{ kind: "raw", sql: String(level) }],
+        [this.quantileLevel(level)],
         [this.toExpr(value)],
         "Float64",
-      );
-    },
+      ),
+    quantileExactOrNull: <Value extends ValueInput<Scope>>(level: number, value: Value) =>
+      this.callParametricFunction<ResolveValueInput<Scope, Value> | null>(
+        "quantileExactOrNull",
+        [this.quantileLevel(level)],
+        [this.toExpr(value)],
+      ),
     toInt32: <Value extends ExpressionInput<Scope>>(value: Value) =>
       this.callCastFunction<number, Value>("toInt32", value, "Int32"),
     toInt64: <Value extends ExpressionInput<Scope>>(value: Value) =>
@@ -654,6 +715,19 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         `DateTime64(${precision})`,
         [this.toIntegerLiteral(precision, "DateTime64 precision", 9)],
       ),
+    toUnixTimestamp64Milli: <Value extends StringInput<Scope>>(value: Value) => {
+      const type = this.resolveExpressionClickHouseType(value);
+      if (type && !/^(?:LowCardinality\()?(?:Nullable\()?DateTime64(?:\(|\)|$)/.test(type)) {
+        throw new TypeError(
+          "toUnixTimestamp64Milli requires DateTime64. Use toDateTime64(value, 3) first.",
+        );
+      }
+      return this.callCastFunction<string, Value, WideIntegerInput>(
+        "toUnixTimestamp64Milli",
+        value,
+        "Int64",
+      );
+    },
     toStartOfMonth: (value: ExpressionInput<Scope>) =>
       this.callFunction<string>("toStartOfMonth", [this.toExpr(value)]),
     toStartOfWeek: (value: ExpressionInput<Scope>) =>
@@ -668,6 +742,23 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         [this.toExpr(value), this.toStringLiteral(format)],
         "String",
       ),
+    age: <Start extends StringInput<Scope>, End extends StringInput<Scope>>(
+      unit: DateTimeUnitInput,
+      start: Start,
+      end: End,
+    ) => {
+      const nullable = [start, end].some((value) =>
+        this.resolveExpressionClickHouseType(value)?.includes("Nullable("),
+      );
+      return this.callFunction<
+        MaybeNullable<ResolveRefOrExpressionInput<Scope, Start | End>, string>,
+        MaybeNullable<ResolveRefOrExpressionInput<Scope, Start | End>, WideIntegerInput>
+      >(
+        "age",
+        [this.toDateTimeUnitLiteral(unit), this.toExpr(start), this.toExpr(end)],
+        nullable ? "Nullable(Int64)" : "Int64",
+      );
+    },
     dateDiff: (
       unit: DateTimeUnitInput,
       start: ExpressionInput<Scope>,
@@ -704,6 +795,30 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
       this.callCastFunction<number, Value>("toDecimal128", value, `Decimal128(${scale})`, [
         this.toIntegerLiteral(scale, "Decimal128 scale", 38),
       ]),
+    tuple: <Values extends NonEmpty<ValueInput<Scope>>>(...values: Values) => {
+      if (!values.length) throw new Error("tuple requires at least one value.");
+      return this.callFunction<ResolveValueInputs<Scope, Values>>(
+        "tuple",
+        values.map((value) => this.toExpr(value)),
+      );
+    },
+    splitByChar: (separator: string, value: StringInput<Scope>) => {
+      if (separator.length !== 1 || separator.charCodeAt(0) > 127)
+        throw new Error("splitByChar requires a single-byte separator.");
+      return this.callFunction<string[]>(
+        "splitByChar",
+        [createValueNode(separator), this.toExpr(value)],
+        "Array(String)",
+      );
+    },
+    arrayElement: <Input extends ArrayInput<Scope>>(array: Input, index: number) => {
+      if (!Number.isSafeInteger(index) || index === 0)
+        throw new Error("Array indices must be nonzero safe integers.");
+      return this.callFunction<ArrayItem<Scope, Input>>("arrayElement", [
+        this.toExpr(array),
+        createValueNode(index),
+      ]);
+    },
     has: (array: ArrayInput<Scope>, element: ParamLike<unknown> | Expression<unknown>) =>
       this.callFunction<number>("has", [this.toExpr(array), this.toValueExpr(element)], "UInt8"),
     hasAny: (
@@ -768,6 +883,13 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         [this.toExpr(value)],
         this.resolveMaybeNullableUInt8Type(value),
       ),
+    position: <Value extends StringInput<Scope>, Needle extends StringValueInput>(
+      value: Value,
+      needle: Needle,
+    ) =>
+      this.callFunction<
+        MaybeNullable<ResolveValueInput<Scope, Value> | ResolveStringValueInput<Needle>, string>
+      >("position", [this.toExpr(value), this.toValueExpr(needle)]),
     like: <Value extends StringInput<Scope>, Pattern extends StringValueInput>(
       value: Value,
       pattern: Pattern,
@@ -854,6 +976,18 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         this.toExpr(then),
         this.toExpr(elseValue),
       ]),
+    multiIf: <const Branches extends ConditionalBranches<Scope>, Else extends ValueInput<Scope>>(
+      branches: Branches,
+      fallback: Else,
+    ) => {
+      if (!branches.length) throw new Error("multiIf requires at least one branch.");
+      const args = branches.flatMap(([condition, value]) => [condition.node, this.toExpr(value)]);
+      args.push(this.toExpr(fallback));
+      return this.callFunction<ResolveValueInput<Scope, Branches[number][1] | Else>>(
+        "multiIf",
+        args,
+      );
+    },
     least: <Values extends readonly [ValueInput<Scope>, ...ValueInput<Scope>[]]>(
       ...values: Values
     ) =>
@@ -1037,6 +1171,13 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     );
   }
 
+  private quantileLevel(level: number): ExprNode {
+    if (!Number.isFinite(level) || level < 0 || level > 1) {
+      throw new Error("quantile level must be a finite number between 0 and 1.");
+    }
+    return { kind: "raw", sql: String(level) };
+  }
+
   private toIntegerLiteral(value: number, name: string, max: number): ExprNode {
     if (!Number.isSafeInteger(value) || value < 0 || value > max) {
       throw new Error(`${name} must be an integer between 0 and ${max}`);
@@ -1147,6 +1288,18 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     const innerType = this.resolveValueClickHouseType(value);
 
     return innerType ? `Array(${innerType})` : undefined;
+  }
+
+  private resolveExtremumType(value: ValueInput<Scope>, by: ValueInput<Scope>) {
+    const type = this.resolveValueClickHouseType(value);
+    if (
+      !type ||
+      !/^(?:LowCardinality\()?Nullable\(/.test(this.resolveValueClickHouseType(by) ?? "")
+    )
+      return type;
+    // ClickHouse cannot wrap collections in Nullable.
+    if (/^(Array|Tuple|Map|LowCardinality)\(/.test(type)) return undefined;
+    return this.resolveNullableClickHouseType(value);
   }
 
   private resolveNullableClickHouseType(value: ValueInput<Scope>): string | undefined {
