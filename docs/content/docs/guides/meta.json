@@ -13,6 +13,7 @@
     "aggregations",
     "inserts",
     "debugging",
+    "oxlint",
     "performance"
   ]
 }
