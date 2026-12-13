@@ -32,6 +32,7 @@ import {
   multipleArrayJoinsCase,
   multipleCtesCase,
   nullFunctionsCase,
+  productionCases,
   selectAllCase,
   selectAllForAliasCase,
   setQueryCaseDb,
@@ -85,6 +86,7 @@ const cases = [
   withTotalsCase,
   advancedAggregateFunctionsCase,
   multipleArrayJoinsCase,
+  ...productionCases,
 ];
 
 function normalizeSql(sql: string): string {

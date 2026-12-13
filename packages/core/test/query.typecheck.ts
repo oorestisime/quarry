@@ -1,3 +1,12 @@
+import { expectTypeOf } from "vitest";
+import type {
+  eventClassificationCase,
+  literalPositionCase,
+  nullableMeasuresCase,
+  nullableTimeCase,
+  tupleCursorCase,
+  wideIntegerLookupCase,
+} from "./cases";
 import {
   createClickHouseDB,
   param,
@@ -179,6 +188,35 @@ const leftAntiJoinQuery = db
   .where("u.status", "=", "active")
   .orderBy("u.id", "asc");
 
+// A valid fixture row alone won't catch a result widening to unknown or an extra union member.
+expectTypeOf<InferResult<ReturnType<typeof tupleCursorCase.build>>>().toEqualTypeOf<{
+  identity: [number, string | null];
+}>();
+expectTypeOf<InferResult<ReturnType<typeof eventClassificationCase.build>>>().toEqualTypeOf<{
+  day: string;
+  segment: string;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof nullableTimeCase.build>>>().toEqualTypeOf<{
+  years: string | null;
+  epoch_ms: string | null;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof literalPositionCase.build>>>().toEqualTypeOf<{
+  id: number;
+  offset_bytes: string;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof nullableMeasuresCase.build>>>().toEqualTypeOf<{
+  id: number;
+  samples: string;
+  p95: number | null;
+  total: number | string | null;
+  positive: number | string | null;
+  first: string | null;
+  last: string | null;
+}>();
+expectTypeOf<InferResult<ReturnType<typeof wideIntegerLookupCase.build>>>().toEqualTypeOf<{
+  big_user_id: string;
+}>();
+
 const classified = db.selectFrom("typed_samples").selectExpr((eb) => {
   // @ts-expect-error count must reference a column or expression
   eb.fn.count("missing");
@@ -186,6 +224,16 @@ const classified = db.selectFrom("typed_samples").selectExpr((eb) => {
   eb.fn.position("id", "3");
   // @ts-expect-error a nullable input cannot produce Nullable(Array(String))
   eb.fn.splitByChar(":", "nickname");
+  // @ts-expect-error nullable expressions have the same restriction as nullable columns
+  eb.fn.splitByChar(":", eb.ref("nickname"));
+  // @ts-expect-error the search needle is a string value
+  eb.fn.position("label", 1);
+  // @ts-expect-error exact quantiles require a real reference
+  eb.fn.quantileExactOrNull(0.95, "missing");
+  // @ts-expect-error conditions must be expressions
+  eb.fn.multiIf([["id", "nickname"]], "label");
+  // @ts-expect-error tuple must have a member
+  eb.fn.tuple();
   // @ts-expect-error lookup requires an array
   eb.fn.arrayElement("label", 1);
   // @ts-expect-error multiIf needs at least one branch
@@ -198,6 +246,8 @@ const classified = db.selectFrom("typed_samples").selectExpr((eb) => {
     eb.fn.position("nickname", "x").as("offset_bytes"),
     eb.fn.tuple("id", "label").as("identity"),
     eb.fn.multiIf([[eb.fn.isNull("nickname"), "label"]], "nickname").as("display"),
+    eb.fn.multiIf([[eb.fn.notEmpty("label"), "nickname"]], "label").as("nullable_branch"),
+    eb.fn.position("label", eb.ref("nickname")).as("nullable_needle"),
   ];
 });
 
@@ -215,6 +265,16 @@ function consumeClassified(row: InferResult<typeof classified>) {
   row.display.toUpperCase();
 }
 void consumeClassified;
+
+expectTypeOf<InferResult<typeof classified>>().toEqualTypeOf<{
+  prefix: string;
+  score: number;
+  offset_bytes: string | null;
+  identity: [number, string];
+  display: string | null;
+  nullable_branch: string | null;
+  nullable_needle: string | null;
+}>();
 
 const latency = db
   .selectFrom("typed_samples")
@@ -244,6 +304,11 @@ const elapsedTime = db.selectFrom("typed_samples").selectExpr((eb) => {
 });
 
 ({ years: "2", days: null, millis: null }) satisfies InferResult<typeof elapsedTime>;
+expectTypeOf<InferResult<typeof elapsedTime>>().toEqualTypeOf<{
+  years: string;
+  days: string | null;
+  millis: string | null;
+}>();
 // @ts-expect-error non-null inputs produce a non-null age
 ({ years: null, days: "1", millis: "0" }) satisfies InferResult<typeof elapsedTime>;
 

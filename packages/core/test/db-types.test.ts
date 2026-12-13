@@ -26,6 +26,49 @@ interface DbTypesTestDB {
 const db = createClickHouseDB<DbTypesTestDB>();
 
 describe("db types helpers", () => {
+  it.each([8, 16, 32, 64, 128, 256])(
+    "checks both ends of Int%i and its unsigned counterpart",
+    (bits) => {
+      const bind = (value: bigint | string, type: string) =>
+        db
+          .selectFrom("users")
+          .selectExpr((eb) => [eb.val(param(value, type)).as("n")])
+          .toSQL().params.p0;
+      const sign = 2n ** BigInt(bits - 1);
+      for (const [type, min, max] of [
+        [`Int${bits}`, -sign, sign - 1n],
+        [`UInt${bits}`, 0n, 2n * sign - 1n],
+      ] as const) {
+        expect(bind(min, type)).toBe(String(min));
+        expect(bind(String(max), type)).toBe(String(max));
+        expect(() => bind(String(min - 1n), type)).toThrow(`${type} range`);
+        expect(() => bind(max + 1n, type)).toThrow(`${type} range`);
+      }
+    },
+  );
+
+  it("validates wrapped integers without applying integer rules to decimal or text parameters", () => {
+    const compile = (values: unknown[]) =>
+      db
+        .selectFrom("users")
+        .selectExpr((eb) => [
+          eb.val(param(values, "Array(LowCardinality(Nullable(UInt64)))")).as("ids"),
+          eb.val(param(123n, "String")).as("label"),
+          eb.val(param("-123.45", "Decimal(18, 2)")).as("price"),
+          eb.val(param(new Date("2026-01-01T10:11:12.123Z"), "DateTime64(6, 'UTC')")).as("time"),
+        ])
+        .toSQL();
+    expect(compile([null, "+00042", 0n]).params).toEqual({
+      p0: "[NULL,42,0]",
+      p1: "123",
+      p2: "-123.45",
+      p3: "2026-01-01 10:11:12.123000",
+    });
+    expect(() => compile([null, -1])).toThrow(/UInt64 range/);
+    expect(() => compile(["1", {}])).toThrow(/integer array elements/);
+    expect(() => compile([1, 1.5])).toThrow(/safe integer/);
+  });
+
   it("rejects integer parameters that would wrap or have already lost precision", () => {
     const users = db.selectFrom("users").select("id");
     const boundary = 2n ** 63n;

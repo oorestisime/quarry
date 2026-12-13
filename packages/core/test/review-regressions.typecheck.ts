@@ -1,3 +1,4 @@
+import { expectTypeOf } from "vitest";
 import {
   createClickHouseDB,
   type AliasedExpression,
@@ -80,6 +81,14 @@ function consumeAggregates(row: InferResult<typeof aggregateQuery>) {
   row.all.toString();
 }
 void consumeAggregates;
+expectTypeOf<InferResult<typeof aggregateQuery>>().toEqualTypeOf<{
+  total: number | string | null;
+  filtered: number | string | null;
+  first: string | null;
+  last: string | null;
+  present: string;
+  all: number | string;
+}>();
 
 const castSubquery = db
   .selectFrom(nullableCasts.as("c"))

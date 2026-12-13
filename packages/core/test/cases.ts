@@ -2,6 +2,7 @@ import {
   createClickHouseDB,
   param,
   ExpressionBuilder,
+  type ClickHouseUInt64,
   type CompiledQuery,
   type ExecutableQuery,
 } from "../src";
@@ -28,7 +29,7 @@ export interface SpikeDB {
   };
   typed_samples: {
     id: number;
-    big_user_id: string;
+    big_user_id: ClickHouseUInt64;
     label: string;
     status: "pending" | "active" | "archived";
     nickname: string | null;
@@ -1020,3 +1021,146 @@ export const multipleArrayJoinsCase = defineQueryCase({
       .orderBy("t.tags", "asc")
       .orderBy("t.scores", "asc"),
 });
+
+export const tupleCursorCase = defineQueryCase({
+  name: "38 tuple cursor breaks ties at millisecond precision",
+  file: "38_tuple_cursor.sql",
+  expectedParams: { p0: "2025-01-02 03:04:05.678", p1: 1 },
+  expectedRows: [{ identity: [2, "bee"] }],
+  build: () =>
+    db
+      .selectFrom("typed_samples as t")
+      .selectExpr((eb) => [eb.fn.tuple("t.id", "t.nickname").as("identity")])
+      .where((eb) =>
+        eb.cmp(
+          eb.fn.tuple("t.created_at", "t.id"),
+          ">",
+          eb.fn.tuple(eb.val(param("2025-01-02 03:04:05.678", "DateTime64(3, 'UTC')")), eb.val(1)),
+        ),
+      )
+      .orderBy("t.created_at")
+      .orderBy("t.id"),
+});
+
+export const eventClassificationCase = defineQueryCase({
+  name: "39 ordered branches and negative indexing into split dates",
+  file: "39_event_classification.sql",
+  expectedParams: { p0: "-", p1: -1, p2: 1, p3: "internal", p4: "signup", p5: "new", p6: "other" },
+  expectedRows: [
+    { day: "31", segment: "internal" },
+    { day: "01", segment: "internal" },
+    { day: "02", segment: "other" },
+    { day: "03", segment: "new" },
+  ],
+  build: () =>
+    db
+      .selectFrom("event_logs as e")
+      .selectExpr((eb) => [
+        eb.fn.arrayElement(eb.fn.splitByChar("-", eb.fn.toString("e.event_date")), -1).as("day"),
+        eb.fn
+          .multiIf(
+            [
+              [eb.cmp("e.user_id", "=", 1), eb.val("internal")],
+              [eb.cmp("e.event_type", "=", "signup"), eb.val("new")],
+            ],
+            eb.val("other"),
+          )
+          .as("segment"),
+      ])
+      .orderBy("e.created_at"),
+});
+
+export const nullableTimeCase = defineQueryCase({
+  name: "40 completed intervals and millisecond timestamps from nullable dates",
+  file: "40_nullable_time.sql",
+  expectedParams: {
+    p0: "2025-01-01 10:11:12.123",
+    p1: "2026-01-02 03:04:05.678",
+    p2: "2025-01-01 10:11:12.123",
+  },
+  expectedRows: [
+    { years: null, epoch_ms: null },
+    { years: "1", epoch_ms: "1735787045678" },
+  ],
+  build: () =>
+    db
+      .selectFrom("typed_samples as t")
+      .selectExpr((eb) => {
+        const timestamp = (text: string) => eb.val(param(text, "DateTime64(3, 'UTC')"));
+        const start = eb.fn.nullIf(
+          eb.fn.toDateTime64("t.created_at", 3),
+          timestamp("2025-01-01 10:11:12.123"),
+        );
+        return [
+          eb.fn.age("YEAR", start, timestamp("2026-01-02 03:04:05.678")).as("years"),
+          eb.fn.toUnixTimestamp64Milli(start).as("epoch_ms"),
+        ];
+      })
+      .orderBy("t.id"),
+});
+
+export const literalPositionCase = defineQueryCase({
+  name: "41 literal position in a projection and a predicate",
+  file: "41_literal_position.sql",
+  expectedParams: { p0: "%_'", p1: "e", p2: 0 },
+  expectedRows: [{ id: 2, offset_bytes: "0" }],
+  build: () =>
+    db
+      .selectFrom("typed_samples as t")
+      .selectExpr((eb) => ["t.id", eb.fn.position("t.label", "%_'").as("offset_bytes")])
+      .where((eb) => eb.cmp(eb.fn.position("t.nickname", "e"), ">", param(0, "UInt64"))),
+});
+
+export const nullableMeasuresCase = defineQueryCase({
+  name: "42 nullable aggregate inputs from a subquery",
+  file: "42_nullable_measures.sql",
+  expectedParams: { p0: 0, p1: 1 },
+  expectedRows: [
+    { id: 1, samples: "0", p95: null, total: null, positive: null, first: null, last: null },
+    { id: 2, samples: "1", p95: 2, total: "2", positive: "2", first: "beta", last: "beta" },
+  ],
+  build: () => {
+    const measurements = db
+      .selectFrom("typed_samples")
+      .selectExpr((eb) => ["id", "label", eb.fn.nullIf("id", 1).as("reading")]);
+    return db
+      .selectFrom(measurements.as("m"))
+      .selectExpr((eb) => [
+        "m.id",
+        eb.fn.count("m.reading").as("samples"),
+        eb.fn.quantileExactOrNull(0.95, "m.reading").as("p95"),
+        eb.fn.sum("m.reading").as("total"),
+        eb.fn.sumIf("m.reading", eb.cmp("m.id", ">", 0)).as("positive"),
+        eb.fn.argMin("m.label", "m.reading").as("first"),
+        eb.fn.argMax("m.label", "m.reading").as("last"),
+      ])
+      .groupBy("m.id")
+      .orderBy("m.id");
+  },
+});
+
+export const wideIntegerLookupCase = defineQueryCase({
+  name: "43 exact integer array lookup and unsigned scalar",
+  file: "43_wide_integer_lookup.sql",
+  expectedParams: { p0: "[9007199254740993,42,18446744073709551615]", p1: "9007199254740992" },
+  expectedRows: [{ big_user_id: "9007199254740993" }],
+  build: () =>
+    db
+      .selectFrom("typed_samples as t")
+      .select("t.big_user_id")
+      .where(
+        "t.big_user_id",
+        "in",
+        param(["9007199254740993", 42, 18446744073709551615n], "Array(UInt64)"),
+      )
+      .where("t.big_user_id", ">", param(9007199254740992n, "UInt64")),
+});
+
+export const productionCases = [
+  tupleCursorCase,
+  eventClassificationCase,
+  nullableTimeCase,
+  literalPositionCase,
+  nullableMeasuresCase,
+  wideIntegerLookupCase,
+];
