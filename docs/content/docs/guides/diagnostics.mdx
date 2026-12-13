@@ -1,0 +1,187 @@
+---
+title: Check for silent wrong results
+description: Catch ClickHouse-specific mistakes in SQL files or Quarry queries before execution.
+---
+
+`count(status = 'active')` runs successfully, but it counts both true and false.
+Use `countIf(status = 'active')` to count matches. Quarry can flag this and
+other mistakes offline, before a query reaches ClickHouse.
+
+## Check existing SQL
+
+This preview is available from the source checkout. After `pnpm install` and
+`pnpm build:cli`, try:
+
+```bash
+echo "SELECT count(status = 'active') FROM users" | node packages/cli/dist/index.mjs check -
+```
+
+The CLI includes the parser. Once the local CLI is on your path, check one file
+or a directory of `.sql` files recursively:
+
+```bash
+quarry check query.sql
+quarry check queries/ --schema quarry.schema.json --join-use-nulls 0
+quarry check queries/ --ddl tables.sql --join-use-nulls 0 --advice
+quarry check queries/ --json
+```
+
+Each input can contain multiple `SELECT` statements, including `WITH` and
+`UNION`, and `SET` statements affecting later queries in that input.
+An unsupported statement makes that input unchecked. `--json` returns an array
+of `{ file, findings, error? }` results. Each finding includes `rule`, `severity`,
+one-based `line` and `column`, a `message` with a suggested fix, and a ClickHouse
+`docs` link.
+
+| Exit | Meaning |
+|---|---|
+| 0 | All inputs checked, no warnings. `--advice` shows intent-dependent suggestions without failing the check. |
+| 1 | At least one warning. |
+| 2 | Bad arguments, unreadable input, invalid DDL or an unchecked query. Takes precedence over warnings. |
+
+## Generate the schema automatically
+
+If you're already [generating DB types](/docs/guides/introspection), add
+`--schema quarry.schema.json` to the same command or set `"schema": "quarry.schema.json"`
+in the introspection config. The source preview writes both outputs from the
+same metadata:
+
+```bash
+quarry introspect --database analytics --out src/db.ts --schema quarry.schema.json
+quarry check queries/ --schema quarry.schema.json --join-use-nulls 0
+```
+
+Only introspection needs a ClickHouse connection. The snapshot contains the
+database, filtered tables and views, engines, physical column types and simple
+sorting keys. It omits credentials, column defaults, view definitions,
+dictionaries and complex sorting expressions. TypeScript overrides don't
+change the physical types. Regenerate after schema changes.
+
+The checker treats `users` and `analytics.users` as the same table in this
+example. It won't apply that metadata to `staging.users`. For the builder API:
+
+```ts
+import { readFileSync } from "node:fs";
+import { createChecker } from "quarry/diagnostics";
+
+const schema = JSON.parse(readFileSync("quarry.schema.json", "utf8"));
+const checker = createChecker({ schema });
+```
+
+Use either a snapshot or DDL. Settings still come from the request, SQL or
+builder because two clients can query the same schema with different settings.
+
+## Find events with no matching user
+
+Put the current table definitions in `tables.sql`:
+
+```sql
+CREATE TABLE events (id UInt32, user_id UInt32) ENGINE = Memory;
+CREATE TABLE users (id UInt32, note Nullable(String), tags Array(String)) ENGINE = Memory;
+```
+
+With `--ddl tables.sql --join-use-nulls 0`, Quarry flags the last line:
+
+```sql
+SELECT e.id FROM events AS e
+LEFT JOIN users AS u ON e.user_id = u.id
+WHERE u.id IS NULL
+```
+
+An unmatched `UInt32` becomes `0`, so that condition never passes. With
+`join_use_nulls=1`, the same check on `u.id` works, but `u.note IS NULL` can
+also select a matched row, and `u.tags IS NULL` still misses the empty array.
+If all you need is missing matches, express that directly:
+
+```sql
+SELECT e.id FROM events AS e
+LEFT ANTI JOIN users AS u ON e.user_id = u.id
+```
+
+## Check a builder or a parameterized request
+
+For applications using this preview of `quarry`, install the optional peer
+`@clickhouse/parser@0.3.0` to import `quarry/diagnostics`. The normal builder
+import doesn't load the parser. Checking is explicit and never executes SQL.
+
+```ts
+import { readFileSync } from "node:fs";
+import { createClickHouseDB } from "quarry";
+import { createChecker } from "quarry/diagnostics";
+
+type DB = {
+  events: { id: number; user_id: number };
+  users: { id: number; note: string | null; tags: string[] };
+};
+const db = createClickHouseDB<DB>();
+const checker = createChecker({ ddl: readFileSync("tables.sql", "utf8") });
+const query = db.selectFrom("events as e")
+  .leftJoin("users as u", "e.user_id", "u.id")
+  .select("e.id")
+  .whereNull("u.id");
+
+const findings = checker.checkQuery(query); // default-filled-left-join
+const timestamp = checker.checkSql("SELECT toDateTime64({t:Int64}, 3)", {
+  t: 1700000000000,
+}); // datetime64-epoch-unit
+```
+
+`checkQuery` reads the builder AST for Quarry's execution settings, then checks
+the compiled SQL and bindings. `.leftJoin()` requests `join_use_nulls=0` even
+when the SQL omits it. Use `.leftAntiJoin()` for missing matches or
+`.leftJoinNullable()` for nullable scalar results. Locations refer to
+`query.toSQL().query`. Bound values are never interpolated into SQL or findings.
+Both methods return warnings **and** advice. Invalid input or conflicting
+builder settings throw; handle these separately from an empty finding list.
+
+## Which checks run?
+
+Use `createChecker({ ddl, settings: { join_use_nulls: 0 } })` to supply known
+request settings. CLI flags `--join-use-nulls`, `--transform-null-in`, `--final`,
+`--apply-prewhere-after-final` and `--least-greatest-legacy-null-behavior`
+accept `0` or `1`. SQL `SETTINGS` override request values. For example, since
+ClickHouse 24.12 `greatest` normally ignores NULLs, but Quarry only flags this
+when `least_greatest_legacy_null_behavior=0` is known.
+
+If using DDL instead of a snapshot, use current `CREATE TABLE` statements with
+explicit columns and the same database qualifiers as the query.
+TypeScript types disappear at runtime. Without either schema input,
+Quarry skips checks that depend on column types, engines or sorting keys.
+Ambiguous names, derived tables, complex keys, multiple joins and nested
+settings can also limit coverage. A parser error can mean unsupported syntax;
+a clean result only covers the patterns below.
+
+## What it can tell you
+
+| Rule | Evidence required | Safer expression if that's what you meant |
+|---|---|---|
+| `count-predicate` | A predicate inside `count` | `countIf(condition)` |
+| `literal-null-comparison` | `x = NULL` or `x != NULL` | `IS NULL` or `IS NOT NULL` |
+| `null-in-set` | NULL in an IN list or bound array, `transform_null_in=0` | Handle nulls separately |
+| `map-missing-default` | Null check on known key lookup in `Map(K, non-null scalar)` | `mapContains(attrs, 'key')` |
+| `default-filled-left-join` | Qualified right-side null test or fallback on non-nullable scalar with `join_use_nulls=0` | `LEFT ANTI JOIN` for missing matches or `join_use_nulls=1` for nullable rows |
+| `outer-join-collection` | Null test on joined Array or Map | Test a non-nullable scalar key in nullable join mode |
+| `nullable-join-payload` (advice) | Testing a nullable non-key field for NULL after a simple left join | `LEFT ANTI JOIN` if looking for missing matches |
+| `count-default-join` (advice) | `count(right.id)` with default-filled non-null scalar, no WHERE | Use `join_use_nulls=1` to count matches |
+| `array-missing-default` | Nonzero constant subscript into an array of non-null scalars tested for NULL | Check bounds with `length` |
+| `array-search-default` | Null test on `arrayFirst` or `arrayLast` returning a non-null scalar | Use the `OrNull` variant |
+| `array-index-miss` | Null test on `indexOf` with a known search value | Test for `0` or use `has` |
+| `json-missing-default` | Null test on a typed extractor such as `JSONExtractString` with non-null String input | `JSONHas` distinguishes absence from empty strings |
+| `repeated-array-join` (advice) | Two top-level `arrayJoin` calls on the same identifier | Use `arrayConcat(arr, [])` on one for independent expansion |
+| `unaligned-group-arrays` (advice) | Separate `groupArray` calls on nullable and non-null columns | `groupArray(tuple(id, note))` preserves pairs |
+| `ignored-null-extreme` | Null test on `least`/`greatest` with both nullable and non-null inputs, legacy behavior off | Test the nullable input directly |
+| `integer-conversion-overflow` | Known integer outside target `toInt*`/`toUInt*` range (8–64 bits) | Widen or use `accurateCastOrNull` |
+| `decimal-float-truncation` | `toDecimal64` with Float64 where scaling and truncation changes an otherwise representable decimal (scales 1–9) | Bind the original decimal as a string |
+| `datetime64-epoch-unit` | 13-digit positive integer to `toDateTime64` with scale 3 | `fromUnixTimestamp64Milli` for Unix milliseconds |
+| `unmerged-replacing-count` (advice) | Ungrouped row count on ReplacingMergeTree, `final=0`, no `FINAL` | Use `FINAL` when counting current rows |
+| `prewhere-before-final` | `FINAL` on a ReplacingMergeTree, `PREWHERE` references a column outside its simple sorting key | Move that term to `WHERE` |
+| `unordered-limit-by` (advice) | `LIMIT BY` without `ORDER BY` when the projection can vary within a group | Order with a tie-breaker if you care which row wins |
+| `nullable-extremum-value` (advice) | Nullable first argument to `argMax` or `argMin` | `argMax(tuple(value), revision).1` if the latest NULL must win |
+
+For example, consider two versions of the same account, first active then
+deleted. `FINAL PREWHERE deleted=0` can remove the deletion before ClickHouse
+chooses the latest version. You could send a reminder to someone who deleted
+their account. Filtering a *sorting key* in `PREWHERE` does not have that
+problem. The check requires a physical table definition with a simple key
+and assumes the documented default evaluation order unless overridden by
+`apply_prewhere_after_final=1`.

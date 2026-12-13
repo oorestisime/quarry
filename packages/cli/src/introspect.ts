@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { createClient } from "@clickhouse/client";
+import type { DiagnosticSchema } from "../../core/src/diagnostics";
 import {
   generateTypeScriptSchemaModule,
   type TypeScriptColumnTypeOverrides,
@@ -18,6 +19,7 @@ export interface IntrospectArgs {
   readonly password?: string;
   readonly database?: string;
   readonly out?: string;
+  readonly schema?: string;
   readonly tablesOnly?: boolean;
   readonly includePattern?: string;
   readonly excludePattern?: string;
@@ -31,6 +33,7 @@ export interface IntrospectionConfig {
   readonly password?: string;
   readonly database?: string;
   readonly out?: string;
+  readonly schema?: string;
   readonly tablesOnly?: boolean;
   readonly includePattern?: string;
   readonly excludePattern?: string;
@@ -52,6 +55,7 @@ export interface IntrospectionConnectionOptions {
 export interface IntrospectionObject {
   readonly name: string;
   readonly engine: string;
+  readonly sortingKey?: string;
 }
 
 export interface IntrospectionFailure {
@@ -70,6 +74,7 @@ export interface IntrospectionSummary {
 
 export interface IntrospectionResult {
   readonly source: string;
+  readonly schema?: DiagnosticSchema;
   readonly failures: readonly IntrospectionFailure[];
   readonly summary: IntrospectionSummary;
 }
@@ -86,6 +91,7 @@ export interface IntrospectionSchemaHeaderOptions {
 interface SystemTableRow {
   readonly name: string;
   readonly engine: string;
+  readonly sorting_key?: string;
 }
 
 interface SystemColumnRow {
@@ -113,6 +119,7 @@ const CONFIG_KEYS = new Set([
   "password",
   "database",
   "out",
+  "schema",
   "tablesOnly",
   "includePattern",
   "excludePattern",
@@ -364,6 +371,7 @@ export async function loadIntrospectionConfig(configPath: string): Promise<Intro
     password: validateStringField(parsed, "password"),
     database: validateStringField(parsed, "database"),
     out: validateStringField(parsed, "out"),
+    schema: validateStringField(parsed, "schema"),
     tablesOnly: validateBooleanField(parsed, "tablesOnly"),
     includePattern: validateStringField(parsed, "includePattern"),
     excludePattern: validateStringField(parsed, "excludePattern"),
@@ -507,6 +515,7 @@ export function buildTypeScriptModuleResult(
   generatorOptions: {
     readonly imports?: readonly TypeScriptTypeImport[];
     readonly typeOverrides?: TypeScriptColumnTypeOverrides;
+    readonly diagnosticsDatabase?: string;
   } = {},
 ): IntrospectionResult {
   if (objects.length === 0 && (!dictionaries || dictionaries.length === 0)) {
@@ -527,6 +536,7 @@ export function buildTypeScriptModuleResult(
   const failures: IntrospectionFailure[] = [];
   const tables: Array<{ name: string; columns: readonly TypeScriptIntrospectionColumn[] }> = [];
   const views: Array<{ name: string; columns: readonly TypeScriptIntrospectionColumn[] }> = [];
+  const snapshot: DiagnosticSchema["tables"][number][] = [];
 
   for (const object of orderedObjects) {
     const objectColumns = columnsByObject.get(object.name) ?? [];
@@ -537,6 +547,25 @@ export function buildTypeScriptModuleResult(
         message: "Could not load column metadata for the introspected object.",
       });
       continue;
+    }
+
+    if (generatorOptions.diagnosticsDatabase) {
+      // Only export known column names. A key expression can contain arbitrary
+      // literals, and cannot prove that a predicate is on a simple sorting key.
+      const names = new Set(objectColumns.map((c) => c.name));
+      const key = object.sortingKey?.split(",").map((part) => part.trim());
+      const simpleKey = key?.every(
+        (part) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(part) && names.has(part),
+      );
+      snapshot.push({
+        name: object.name,
+        engine: object.engine,
+        ...(simpleKey ? { sortingKey: key } : {}),
+        columns: objectColumns.map((column) => ({
+          name: column.name,
+          type: column.clickhouseType,
+        })),
+      });
     }
 
     if (isTableLikeObject(object)) {
@@ -562,7 +591,14 @@ export function buildTypeScriptModuleResult(
     generatorOptions.typeOverrides,
   );
 
+  if (generatorOptions.diagnosticsDatabase && !snapshot.length)
+    throw new Error("No tables or views available for the diagnostics schema.");
   return {
+    ...(generatorOptions.diagnosticsDatabase
+      ? {
+          schema: { version: 1, database: generatorOptions.diagnosticsDatabase, tables: snapshot },
+        }
+      : {}),
     source: tryFormatTypeScript(
       `${formatSchemaModuleHeader()}\n\n${generateTypeScriptSchemaModule(tables, views, dictionaries, generatorOptions)}`,
     ),
@@ -580,6 +616,7 @@ export function buildTypeScriptModuleResult(
 export async function fetchDatabaseObjects(
   options: IntrospectionConnectionOptions,
   tablesOnly = false,
+  includeSortingKey = false,
 ): Promise<IntrospectionObject[]> {
   const client = createClient({
     url: options.url,
@@ -593,7 +630,7 @@ export async function fetchDatabaseObjects(
       query: `
         SELECT
           name,
-          engine
+          engine${includeSortingKey ? ", sorting_key" : ""}
         FROM system.tables
         WHERE database = {database:String}
           AND engine NOT IN ('Dictionary', 'MaterializedView')
@@ -609,6 +646,7 @@ export async function fetchDatabaseObjects(
     return rows.map((row) => ({
       name: row.name,
       engine: row.engine,
+      ...(row.sorting_key ? { sortingKey: row.sorting_key } : {}),
     }));
   } finally {
     await client.close();
@@ -791,8 +829,25 @@ export async function writeSchemaModule(source: string, outPath: string): Promis
 
 export async function introspectDatabase(args: IntrospectArgs): Promise<IntrospectionResult> {
   const resolvedArgs = await resolveIntrospectionArgs(args);
+  if (resolvedArgs.schema !== undefined) {
+    const schema = resolvedArgs.schema;
+    if (typeof schema !== "string" || !schema.trim())
+      throw new Error("--schema requires a snapshot file path.");
+    if (
+      [resolvedArgs.out, resolvedArgs.config].some(
+        (path) => path && resolve(path) === resolve(schema),
+      )
+    )
+      throw new Error("--schema must be different from --out and --config.");
+  }
   const options = resolveConnectionOptions(resolvedArgs);
-  const allObjects = await fetchDatabaseObjects(options, resolvedArgs.tablesOnly);
+  if (resolvedArgs.schema && !options.database)
+    throw new Error("Specify a database for the diagnostics schema.");
+  const allObjects = await fetchDatabaseObjects(
+    options,
+    resolvedArgs.tablesOnly,
+    !!resolvedArgs.schema,
+  );
   const filteredObjects = filterExcludedObjects(
     allObjects,
     options.includePattern,
@@ -854,6 +909,7 @@ export async function introspectDatabase(args: IntrospectArgs): Promise<Introspe
     {
       imports: resolvedArgs.imports,
       typeOverrides: resolvedArgs.typeOverrides,
+      diagnosticsDatabase: resolvedArgs.schema ? options.database : undefined,
     },
   );
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +42,12 @@ try {
   }
   const executable = join(temporary, "node_modules/.bin/quarry");
   run(executable, ["introspect", "--help"]);
+  const clean = execFileSync(executable, ["check", "--json", "-"], {
+    cwd: temporary,
+    input: "SELECT countIf(id > 0) FROM events",
+    encoding: "utf8",
+  });
+  assert.deepEqual(JSON.parse(clean), [{ file: "-", findings: [] }]);
 
   container = await new GenericContainer(
     process.env.CLICKHOUSE_IMAGE ?? "clickhouse/clickhouse-server:25.8",
@@ -66,6 +72,12 @@ try {
       alias_id UInt32 ALIAS id
     ) ENGINE = Memory`,
   });
+  await client.command({
+    query: `CREATE TABLE versions (
+      tenant UInt32, id UInt32, revision UInt32, note Nullable(String),
+      tags Array(String), label String DEFAULT 'private-literal'
+    ) ENGINE=ReplacingMergeTree(revision) ORDER BY (tenant,id)`,
+  });
   await writeFile(
     join(temporary, "quarry.introspect.json"),
     JSON.stringify({
@@ -87,11 +99,40 @@ try {
   const schema = await readFile(join(temporary, "db.ts"), "utf8");
   assert.match(schema, /Generated</);
   assert.match(schema, /GeneratedAlways</);
+
+  run(executable, [
+    "introspect",
+    "--config",
+    "quarry.introspect.json",
+    "--schema",
+    "schema.json",
+    "--out",
+    "analytics.ts",
+  ]);
+  const snapshot = await readFile(join(temporary, "schema.json"), "utf8");
+  assert.doesNotMatch(snapshot, /private-literal|password|http:\/\//);
+  const checked = spawnSync(executable, ["check", "--json", "--schema", "schema.json", "-"], {
+    cwd: temporary,
+    encoding: "utf8",
+    input: `SELECT id FROM default.versions FINAL PREWHERE revision=1;
+            SELECT id FROM versions FINAL PREWHERE tenant=1;
+            SELECT tags[2] IS NULL FROM versions;`,
+  });
+  assert.equal(checked.status, 1, checked.stderr || checked.stdout);
+  assert.deepEqual(
+    JSON.parse(checked.stdout)[0].findings.map((hit) => hit.rule),
+    ["prewhere-before-final", "array-missing-default"],
+  );
   await writeFile(
     join(temporary, "consumer.ts"),
     `import { createClickHouseDB, type InferResult } from "quarry";
+import { createChecker, type Diagnostic } from "quarry/diagnostics";
 import type { DB } from "./db.js";
+import type { DB as Analytics } from "./analytics.js";
 export const db = createClickHouseDB<DB>();
+const analytics = createClickHouseDB<Analytics>();
+export const findings: Diagnostic[] = createChecker({ schema: ${snapshot} })
+  .checkQuery(analytics.selectFrom("events as e").leftJoin("versions as r", "e.id", "r.id").select("e.id").whereNull("r.id"));
 export const insert = db.insertInto("events").values([{ id: 2, user_id: "9007199254740993" }]);
 export const query = db.selectFrom("events").select("id", "user_id", "label", "doubled", "alias_id").orderBy("id");
 const expected: InferResult<typeof query> = { id: 2, user_id: "9007199254740993", label: "default", doubled: 4, alias_id: 2 };
@@ -132,7 +173,8 @@ function invalidResult() {
     join(temporary, "runtime.mjs"),
     `import assert from "node:assert/strict";
 import { createClient } from "@clickhouse/client";
-import { insert, query } from "./dist/consumer.js";
+import { insert, query, findings } from "./dist/consumer.js";
+assert.deepEqual(findings.map(hit => hit.rule), ["default-filled-left-join"]);
 const client = createClient(${JSON.stringify(connection)});
 try {
   await insert.execute({ client });

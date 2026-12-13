@@ -65,6 +65,10 @@ const introspectCommand = defineCommand({
       alias: "o",
       description: "Write the generated TypeScript module to a file instead of stdout.",
     },
+    schema: {
+      type: "string",
+      description: "Also write physical schema metadata for offline quarry check to a JSON file.",
+    },
     tablesOnly: {
       type: "boolean",
       description:
@@ -103,7 +107,17 @@ const introspectCommand = defineCommand({
 
       const resolvedArgs = await resolveIntrospectionArgs(args);
       const result = await introspectDatabase(resolvedArgs);
+      if (result.schema) {
+        // Validate the snapshot before replacing either generated file.
+        const { createChecker } = await import("../../core/src/diagnostics");
+        createChecker({ schema: result.schema });
+      }
       stopSpinner();
+
+      if (resolvedArgs.schema && result.schema) {
+        await writeSchemaModule(`${JSON.stringify(result.schema, null, 2)}\n`, resolvedArgs.schema);
+        process.stderr.write(`Wrote diagnostics schema to ${resolvedArgs.schema}\n`);
+      }
 
       if (resolvedArgs.out) {
         await writeSchemaModule(result.source, resolvedArgs.out);
@@ -132,6 +146,7 @@ const main = defineCommand({
     description: "Workspace CLI for Quarry tooling.",
   },
   subCommands: {
+    check: async () => (await import("./check")).checkCommand,
     introspect: introspectCommand,
   },
   setup({ rawArgs }) {

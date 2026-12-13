@@ -43,6 +43,10 @@
     "./effect": {
       "types": "./dist/effect.d.mts",
       "import": "./dist/effect.mjs"
+    },
+    "./diagnostics": {
+      "types": "./dist/diagnostics.d.mts",
+      "import": "./dist/diagnostics.mjs"
     }
   },
   "publishConfig": {
@@ -61,12 +65,17 @@
     "prepublishOnly": "pnpm build"
   },
   "devDependencies": {
+    "@clickhouse/parser": "0.3.0",
     "effect": "4.2.1"
   },
   "peerDependencies": {
+    "@clickhouse/parser": "0.3.0",
     "effect": "^3.0.0 || ^4.0.0"
   },
   "peerDependenciesMeta": {
+    "@clickhouse/parser": {
+      "optional": true
+    },
     "effect": {
       "optional": true
     }

@@ -1,11 +1,29 @@
 # @oorestisime/quarry-cli
 
-CLI for Quarry DB type introspection.
+Offline ClickHouse query checks and Quarry DB type introspection.
 
 CLI 0.10.0 requires Node 22 or newer. Its generated `Generated` and
 `GeneratedAlways` metadata requires `quarry` 0.10.0 or newer in your application.
 
-## Usage
+## Check SQL (source preview)
+
+```bash
+echo "SELECT count(status = 'active') FROM users" | quarry check -
+quarry introspect --database analytics --out db.ts --schema quarry.schema.json
+quarry check queries/ --schema quarry.schema.json --join-use-nulls 0 --advice
+quarry check --json query.sql
+```
+
+The first example warns that `count` includes false results. Use `countIf`
+to count matches. Check SELECT files or directories without a connection.
+Supply an introspected snapshot or current `CREATE TABLE` statements via
+`--ddl tables.sql` for schema checks. Only introspection connects to ClickHouse.
+Exit codes: `0`
+for no warnings, `1` for warnings, `2` for invalid input or unchecked files.
+`--advice` includes suggestions without failing CI. See `quarry check --help`
+for settings.
+
+## Generate types
 
 ```bash
 npx @oorestisime/quarry-cli introspect \

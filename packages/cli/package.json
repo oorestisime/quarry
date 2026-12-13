@@ -2,7 +2,7 @@
   "name": "@oorestisime/quarry-cli",
   "version": "0.10.0",
   "private": false,
-  "description": "Command-line tools for Quarry DB type introspection.",
+  "description": "ClickHouse query diagnostics and DB type introspection for Quarry.",
   "keywords": [
     "cli",
     "clickhouse",
@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@clickhouse/client": "^1.18.2",
+    "@clickhouse/parser": "0.3.0",
     "citty": "^0.1.6"
   },
   "engines": {

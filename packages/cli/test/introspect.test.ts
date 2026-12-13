@@ -10,6 +10,7 @@ import {
   filterExcludedObjects,
   formatIntrospectionFailureReport,
   formatIntrospectionSummaryReport,
+  introspectDatabase,
   loadIntrospectionConfig,
   resolveIntrospectionArgs,
   resolveConnectionOptions,
@@ -32,6 +33,7 @@ describe("CLI introspection helpers", () => {
       url: "http://config-host:8123",
       database: "analytics",
       out: "src/db.ts",
+      schema: "schema.json",
       tablesOnly: true,
       includePattern: "^public_",
       imports: {
@@ -56,9 +58,56 @@ describe("CLI introspection helpers", () => {
       includePattern: /^public_/,
     });
     expect(resolved.out).toBe("src/db.staging.ts");
+    expect(resolved.schema).toBe("schema.json");
     expect(resolved.tablesOnly).toBe(true);
     expect(resolved.imports).toEqual([{ from: "./db-overrides", name: "UserPayload" }]);
     expect(resolved.typeOverrides?.get("users")?.get("payload")).toBe("UserPayload");
+  });
+
+  it("keeps the diagnostics snapshot separate from the config and TypeScript module", async () => {
+    const config = await writeConfig({ out: "db.ts" });
+    await expect(introspectDatabase({ config, schema: config })).rejects.toThrow(/different/);
+    await expect(introspectDatabase({ config, schema: "./db.ts" })).rejects.toThrow(/different/);
+    await expect(introspectDatabase({ schema: "" })).rejects.toThrow(/file path/);
+  });
+
+  it("exports physical facts without TS overrides, key expressions or excluded objects", () => {
+    const objects = [
+      { name: "users", engine: "ReplacingMergeTree", sortingKey: "tenant, id" },
+      { name: "other", engine: "MergeTree", sortingKey: "cityHash64(id, 'private-literal')" },
+    ];
+    const columns = [
+      { objectName: "users", name: "tenant", position: 1, clickhouseType: "UInt32" },
+      { objectName: "users", name: "id", position: 2, clickhouseType: "UInt64" },
+      { objectName: "other", name: "id", position: 1, clickhouseType: "UInt32" },
+      { objectName: "excluded", name: "private", position: 1, clickhouseType: "String" },
+    ];
+    const overrides = new Map([["users", new Map([["id", "number"]])]]);
+    const regular = buildTypeScriptModuleResult(objects, columns, {}, undefined, {
+      typeOverrides: overrides,
+    });
+    const result = buildTypeScriptModuleResult(objects, columns, {}, undefined, {
+      typeOverrides: overrides,
+      diagnosticsDatabase: "analytics",
+    });
+    expect(regular.schema).toBeUndefined();
+    expect(result.source).toEqual(regular.source);
+    expect(result.schema).toEqual({
+      version: 1,
+      database: "analytics",
+      tables: [
+        { name: "other", engine: "MergeTree", columns: [{ name: "id", type: "UInt32" }] },
+        {
+          name: "users",
+          engine: "ReplacingMergeTree",
+          sortingKey: ["tenant", "id"],
+          columns: [
+            { name: "tenant", type: "UInt32" },
+            { name: "id", type: "UInt64" },
+          ],
+        },
+      ],
+    });
   });
 
   it("validates JSON config", async () => {
