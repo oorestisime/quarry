@@ -76,7 +76,9 @@ export default function HomePage() {
       <section className="border-y border-fd-border bg-fd-muted/30">
         <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 md:grid-cols-2 lg:gap-16">
           <div>
-            <p className={eyebrow}>Existing SQL · Source preview</p>
+            <p className={eyebrow}>
+              Existing SQL · {docsRelease.published ? "CLI" : "Release preview"}
+            </p>
             <h2 className="mt-3 text-2xl font-semibold tracking-tight">
               Check a whole directory offline.
             </h2>
@@ -102,7 +104,7 @@ export default function HomePage() {
               like which tenants should appear.
             </p>
             <Link className={link} href="/docs/guides/diagnostics#check-existing-sql">
-              Set up the CLI from source →
+              Set up the CLI →
             </Link>
           </div>
         </div>
@@ -170,8 +172,11 @@ export default function HomePage() {
           <Link className={link} href="/docs/releases">
             Quarry {docsRelease.version}
           </Link>{" "}
-          {docsRelease.published ? "includes the builder." : "is a release preview."} The SQL
-          checker,{" "}
+          {docsRelease.published ? "is available on npm." : "is a release preview."} Explore the{" "}
+          <Link className={link} href="/docs/guides/diagnostics">
+            SQL checker
+          </Link>
+          ,{" "}
           <Link className={link} href="/docs/guides/oxlint">
             Oxlint rule
           </Link>{" "}
@@ -179,8 +184,8 @@ export default function HomePage() {
           <Link className={link} href="/docs/guides/effect">
             {" "}
             Effect bindings
-          </Link>{" "}
-          are available from source.
+          </Link>
+          .
         </p>
       </section>
     </main>

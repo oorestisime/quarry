@@ -2,16 +2,17 @@
 
 Offline ClickHouse query checks and Quarry DB type introspection.
 
-CLI 0.10.0 requires Node 22 or newer. Its generated `Generated` and
+CLI 0.11.0 requires Node 22 or newer. Its generated `Generated` and
 `GeneratedAlways` metadata requires `quarry` 0.10.0 or newer in your application.
 
-## Check SQL (source preview)
+## Check SQL
 
 ```bash
-echo "SELECT count(status = 'active') FROM users" | quarry check -
-quarry introspect --database analytics --out db.ts --schema quarry.schema.json
-quarry check queries/ --schema quarry.schema.json --join-use-nulls 0 --advice
-quarry check --json query.sql
+npm install --save-dev @oorestisime/quarry-cli@0.11.0
+echo "SELECT count(status = 'active') FROM users" | npx quarry check -
+npx quarry introspect --database analytics --out db.ts --schema quarry.schema.json
+npx quarry check queries/ --schema quarry.schema.json --join-use-nulls 0 --advice
+npx quarry check --json query.sql
 ```
 
 The first example warns that `count` includes false results. Use `countIf`
@@ -36,5 +37,6 @@ The generated file exports plain TypeScript `Tables`, `Views`, and `DB` types.
 
 ## Docs
 
-- Guide: https://ch-quarry.vercel.app/docs/guides/introspection
+- Diagnostics: https://ch-quarry.vercel.app/docs/guides/diagnostics
+- Introspection: https://ch-quarry.vercel.app/docs/guides/introspection
 - Main package: https://www.npmjs.com/package/quarry

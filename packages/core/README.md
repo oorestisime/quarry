@@ -41,23 +41,17 @@ or paste your own `SELECT`. The checker reads SQL without executing it.
 
 ## Check existing SQL
 
-**Source preview.** The checker, schema snapshots, Oxlint rule and Effect bindings
-are on `main`, ahead of the published 0.10.0 packages. You can use the checker
-without adopting the TypeScript builder. With Node 22 or 24 and pnpm 10:
+Use the CLI without adopting the TypeScript builder. With Node 22 or 24:
 
 ```bash
-git clone --depth 1 https://github.com/oorestisime/quarry.git
-cd quarry
-pnpm install --frozen-lockfile
-pnpm build:cli
-echo "SELECT count(event_type = 'purchase') FROM events" | node packages/cli/dist/index.mjs check -
+echo "SELECT count(event_type = 'purchase') FROM events" | npx --yes @oorestisime/quarry-cli@0.11.0 check -
 ```
 
 That example exits 1 because it found a warning. To check a directory in CI
 or give a coding agent precise feedback, run:
 
 ```bash
-node packages/cli/dist/index.mjs check path/to/queries/ --json
+npx --yes @oorestisime/quarry-cli@0.11.0 check path/to/queries/ --json
 ```
 
 The JSON groups findings by file, with a line, column, rule, suggested fix and ClickHouse reference.
@@ -69,8 +63,8 @@ tenants should appear in a report.
 Some checks need more context. With `join_use_nulls=0`, an unmatched `UInt32`
 on the right of a `LEFT JOIN` becomes `0`, so `WHERE u.id IS NULL` misses it.
 Supply a [schema snapshot or DDL and the join setting](https://ch-quarry.vercel.app/docs/guides/diagnostics#find-events-with-no-matching-user)
-to detect that mistake offline. Use `quarry/diagnostics` to check builders
-with their actual settings and bound parameters.
+to detect that mistake offline. To check builders with their actual settings and
+bound parameters, install `@clickhouse/parser@0.3.0` and import `quarry/diagnostics`.
 
 ## Build the same count in TypeScript
 

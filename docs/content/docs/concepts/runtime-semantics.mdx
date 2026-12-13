@@ -88,7 +88,7 @@ const byId = users.where("id", "=", param(id, "UInt64"));
 const byIds = users.where("id", "in", param([id], "Array(UInt64)"));
 ```
 
-In the unreleased build, out-of-range integer parameters and unsafe JS numbers
+In 0.11.0, out-of-range integer parameters and unsafe JS numbers
 bound as integers throw during compilation. For arrays of exact integer strings
 or bigints, `toSQL().params` contains ClickHouse array text such as
 `"[9223372036854775808]"`. The client sends it as a bound parameter and
