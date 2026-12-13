@@ -4,11 +4,13 @@ import { test } from "node:test";
 import { createClient } from "@clickhouse/client";
 import {
   createAnalyticsDB,
+  reminderCandidates,
   dailyActivity,
   latestEvents,
   filteredCounts,
   activityPage,
   exportEvents,
+  backfillWindow,
 } from "../src/recipes";
 
 function codeBlock(source: string, language: string): string {
@@ -29,7 +31,12 @@ test("docs recipes compile and return their displayed ClickHouse results", async
     database: "analytics",
   });
   const db = createAnalyticsDB(client);
+  const start = "2026-08-01 10:00:00";
+  const boundary = "2026-08-03 10:00:00";
+  const end = "2026-08-05 10:00:00";
   const recipes = [
+    ["reminder-candidates", reminderCandidates(db, 1)],
+    ["backfill-window", backfillWindow(db, 1, start, boundary)],
     ["daily-activity", dailyActivity(db, 1)],
     ["latest-event", latestEvents(db, 1)],
     [
@@ -56,11 +63,17 @@ test("docs recipes compile and return their displayed ClickHouse results", async
       }
     }
     assert.deepEqual(await dailyActivity(db, 2).execute(), [{ day: "2026-08-01", events: "1" }]);
+    assert.deepEqual(await reminderCandidates(db, 2).execute(), [
+      { user_id: "2001", signups: "1", purchases: "0" },
+    ]);
     assert.deepEqual(await filteredCounts(db, 1, { from: "2026-08-01 00:00:00" }).execute(), [
       { event_type: "purchase", events: "2" },
       { event_type: "signup", events: "2" },
     ]);
     assert.deepEqual(await activityPage(db, 1, 4).execute(), []);
+    const first = await backfillWindow(db, 1, start, boundary).execute();
+    const second = await backfillWindow(db, 1, boundary, end).execute();
+    assert.deepEqual([...first, ...second], await exportEvents(db, 1).execute());
   } finally {
     await client.close();
   }

@@ -2,6 +2,8 @@
   "title": "Recipes",
   "pages": [
     "index",
+    "reminder-candidates",
+    "backfill-window",
     "daily-activity",
     "latest-event",
     "optional-filters",

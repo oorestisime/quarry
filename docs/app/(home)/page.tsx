@@ -3,6 +3,13 @@ import { ReleaseNotice } from "@/components/release-notice";
 import { HighlightedCode } from "@/components/highlighted-code";
 
 const recipes = [
+  ["reminder-candidates", "Reminder candidates", "Find signups with no purchases.", "countIf"],
+  [
+    "backfill-window",
+    "Backfill a time window",
+    "Replay adjacent batches without counting a boundary twice.",
+    "PREWHERE",
+  ],
   ["daily-activity", "Daily activity", "Group events into chart-ready daily counts.", "GROUP BY"],
   ["latest-event", "Latest event per user", "Find one recent event for each user.", "LIMIT BY"],
   ["optional-filters", "Dashboard filters", "Compose optional filters with typed inputs.", "WHERE"],
@@ -30,13 +37,14 @@ export default function HomePage() {
         <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16 items-start">
           <div>
             <h1 className="max-w-xl text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.08] tracking-tight">
-              Your analytics queries.
+              ClickHouse queries
               <br />
-              <span className="text-fd-muted-foreground">Now with types.</span>
+              <span className="text-fd-muted-foreground">for production TypeScript.</span>
             </h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-fd-muted-foreground">
-              Keep your ClickHouse client. Compose filters, joins, and aggregations in TypeScript,
-              see the SQL you send, and infer the rows you receive.
+              Build queries for application logic, background jobs, and analytics. Keep your
+              ClickHouse client, inspect the SQL, and catch column and result type errors before
+              deployment.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
@@ -58,18 +66,25 @@ export default function HomePage() {
           </div>
           <div className="min-w-0 overflow-hidden rounded-xl border border-fd-border bg-fd-background shadow-sm">
             <div className="border-b border-fd-border px-5 py-3 text-xs font-medium text-fd-muted-foreground">
-              Write a query
+              Find signups with no purchases
             </div>
             <HighlightedCode
               language="typescript"
-              className="px-5 py-5 text-[13px] leading-7"
+              className="px-5 py-5 text-[13px] leading-6"
               code={`const query = db.selectFrom("events")
   .selectExpr(eb => [
-    "event_type",
-    eb.fn.count().as("events"),
+    "user_id",
+    eb.fn.countIf(
+      eb.cmp("event_type", "=", "signup")
+    ).as("signups"),
+    eb.fn.countIf(
+      eb.cmp("event_type", "=", "purchase")
+    ).as("purchases"),
   ])
-  .where("tenant_id", "=", tenantId)
-  .groupBy("event_type");
+  .prewhere("tenant_id", "=", tenantId)
+  .groupBy("user_id")
+  .having("signups", ">", param(0, "UInt64"))
+  .having("purchases", "=", param(0, "UInt64"));
 
 const rows = await query.execute();`}
             />
@@ -80,10 +95,10 @@ const rows = await query.execute();`}
               language="typescript"
               className="px-5 py-4 text-[13px] leading-7"
               code={`// Inferred result
-{ event_type: string; events: string }[]`}
+{ user_id: string; signups: string; purchases: string }[]`}
             />
             <p className="px-5 pb-5 text-xs leading-relaxed text-fd-muted-foreground">
-              Counts are strings because ClickHouse returns UInt64 that way in JSON.
+              Quarry requests quoted UInt64 values so IDs and counts keep their precision.
             </p>
           </div>
         </div>

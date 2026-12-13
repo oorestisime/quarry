@@ -1,0 +1,48 @@
+---
+title: Select reminder candidates
+description: Find users who signed up but never purchased, using typed conditions in countIf.
+---
+
+A reminder job needs one row per user who signed up but has no purchase event
+in the same tenant. Use the [seeded events table](/docs/recipes#shared-setup).
+
+## Query
+
+```ts recipe="reminderCandidates"
+```
+
+Plain `0` works for both thresholds. Here `param` from `quarry` pins the SQL
+parameter type to `UInt64` to match the counts.
+`eb.cmp()` checks the column and binds the event name. Keep both event types in
+the input: a `WHERE event_type = 'signup'` filter would hide every purchase.
+`HAVING` applies the two conditions after grouping by user.
+
+```ts
+const rows = await reminderCandidates(db, 1).execute();
+// { user_id: string; signups: string; purchases: string }[]
+```
+
+## SQL
+
+```sql
+SELECT user_id, countIf(event_type = {p0:String}) AS signups,
+       countIf(event_type = {p1:String}) AS purchases
+FROM events
+PREWHERE tenant_id = {p2:Int64}
+GROUP BY user_id
+HAVING signups > {p3:UInt64} AND purchases = {p4:UInt64}
+ORDER BY user_id ASC
+```
+
+## Result
+
+```json
+[{ "user_id": "1002", "signups": "1", "purchases": "0" }]
+```
+
+User 1001 purchased twice. User 2001 signed up in another tenant. Both must
+stay out of this result. These are useful counterexamples to keep in your tests
+when you or a coding agent change the query.
+
+The result reflects events available at query time. Check current consent and
+whether a reminder has already been sent before delivering a message.
