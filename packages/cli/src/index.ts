@@ -118,6 +118,7 @@ const main = defineCommand({
     description: "Workspace CLI for Quarry tooling.",
   },
   subCommands: {
+    check: async () => (await import("./check")).checkCommand,
     introspect: introspectCommand,
   },
 });

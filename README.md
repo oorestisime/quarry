@@ -65,6 +65,21 @@ Quarry is not a dashboard framework, semantic layer, migration system, or
 multi-database ORM. It focuses on one boundary: composing and executing
 ClickHouse queries safely from TypeScript.
 
+## Check existing SQL (source preview)
+
+From a checkout with dependencies installed, try a query that runs but
+counts both true and false:
+
+```bash
+pnpm build:cli
+echo "SELECT count(status = 'active') FROM users" | node packages/cli/dist/index.mjs check -
+```
+
+Quarry suggests `countIf(status = 'active')`. The offline checker also accepts
+SQL files and directories. Supply `--ddl tables.sql` for schema-aware checks.
+The [diagnostics guide](https://github.com/oorestisime/quarry/blob/main/docs/content/docs/guides/diagnostics.mdx)
+shows how to check a builder with its actual join settings and bindings.
+
 ## Install
 
 ```bash

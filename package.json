@@ -38,6 +38,7 @@
     "test:compat": "pnpm build && pnpm --filter @oorestisime/quarry test",
     "test:coverage": "pnpm --filter quarry test:coverage",
     "test:integration": "pnpm --filter quarry test:integration",
+    "test:diagnostics": "pnpm build && node scripts/check-diagnostics.mjs",
     "test:watch": "pnpm --filter quarry test:watch",
     "typecheck": "pnpm --filter quarry typecheck && pnpm --filter @oorestisime/quarry-cli typecheck",
     "typecheck:docs": "pnpm --filter @oorestisime/quarry-docs typecheck",

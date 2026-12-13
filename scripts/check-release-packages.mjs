@@ -42,6 +42,12 @@ try {
   }
   const executable = join(temporary, "node_modules/.bin/quarry");
   run(executable, ["introspect", "--help"]);
+  const clean = execFileSync(executable, ["check", "--json", "-"], {
+    cwd: temporary,
+    input: "SELECT countIf(id > 0) FROM events",
+    encoding: "utf8",
+  });
+  assert.deepEqual(JSON.parse(clean), [{ file: "-", findings: [] }]);
 
   container = await new GenericContainer(
     process.env.CLICKHOUSE_IMAGE ?? "clickhouse/clickhouse-server:25.8",
@@ -83,8 +89,12 @@ try {
   await writeFile(
     join(temporary, "consumer.ts"),
     `import { createClickHouseDB, type InferResult } from "quarry";
+import { createChecker, type Diagnostic } from "quarry/diagnostics";
 import type { DB } from "./db.js";
 export const db = createClickHouseDB<DB>();
+export const findings: Diagnostic[] = createChecker({
+  ddl: "CREATE TABLE events (id UInt32) ENGINE=Memory"
+}).checkQuery(db.selectFrom("events as e").leftJoin("events as r", "e.id", "r.id").select("e.id").whereNull("r.id"));
 export const insert = db.insertInto("events").values([{ id: 2, user_id: "9007199254740993" }]);
 export const query = db.selectFrom("events").select("id", "user_id", "label", "doubled", "alias_id").orderBy("id");
 const expected: InferResult<typeof query> = { id: 2, user_id: "9007199254740993", label: "default", doubled: 4, alias_id: 2 };
@@ -125,7 +135,8 @@ function invalidResult() {
     join(temporary, "runtime.mjs"),
     `import assert from "node:assert/strict";
 import { createClient } from "@clickhouse/client";
-import { insert, query } from "./dist/consumer.js";
+import { insert, query, findings } from "./dist/consumer.js";
+assert.deepEqual(findings.map(hit => hit.rule), ["default-filled-left-join"]);
 const client = createClient(${JSON.stringify(connection)});
 try {
   await insert.execute({ client });

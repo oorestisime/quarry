@@ -38,6 +38,10 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./diagnostics": {
+      "types": "./dist/diagnostics.d.mts",
+      "import": "./dist/diagnostics.mjs"
     }
   },
   "publishConfig": {
@@ -54,6 +58,17 @@
     "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json && node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.build.json",
     "typecheck:performance": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.performance.json --extendedDiagnostics",
     "prepublishOnly": "pnpm build"
+  },
+  "devDependencies": {
+    "@clickhouse/parser": "0.3.0"
+  },
+  "peerDependencies": {
+    "@clickhouse/parser": "0.3.0"
+  },
+  "peerDependenciesMeta": {
+    "@clickhouse/parser": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=22"

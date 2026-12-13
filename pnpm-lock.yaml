@@ -152,6 +152,9 @@ importers:
       '@clickhouse/client':
         specifier: ^1.18.2
         version: 1.18.2
+      '@clickhouse/parser':
+        specifier: 0.3.0
+        version: 0.3.0
       citty:
         specifier: ^0.1.6
         version: 0.1.6
@@ -162,7 +165,11 @@ importers:
         specifier: 0.9.0
         version: 0.9.0
 
-  packages/core: {}
+  packages/core:
+    devDependencies:
+      '@clickhouse/parser':
+        specifier: 0.3.0
+        version: 0.3.0
 
 packages:
 
@@ -229,6 +236,9 @@ packages:
   '@clickhouse/client@1.23.1':
     resolution: {integrity: sha512-vs3/Zc1dHvT171btW5nMoPsPCJ6QVJ5pp7obxzO5sjqwFx/jjz9wwCAqcFOdc2DhprugDBaVn+4dVY8hG3A9nw==}
     engines: {node: '>=20'}
+
+  '@clickhouse/parser@0.3.0':
+    resolution: {integrity: sha512-VoUfcKzKalCNUY92iYkLYGzNg5FrVID7iSFnqDjV4DYvu8X4mJl1z5486zl+RBqsmYZ+L7koPrNiv1bQ0hrxGQ==}
 
   '@emnapi/core@1.9.2':
     resolution: {integrity: sha512-UC+ZhH3XtczQYfOlu3lNEkdW/p4dsJ1r/bP7H8+rhao3TTTMO1ATq/4DdIi23XuGoFY+Cz0JmCbdVl0hz9jZcA==}
@@ -4041,6 +4051,10 @@ snapshots:
       '@clickhouse/client-common': 1.18.2
 
   '@clickhouse/client@1.23.1': {}
+
+  '@clickhouse/parser@0.3.0':
+    dependencies:
+      zod: 4.3.6
 
   '@emnapi/core@1.9.2':
     dependencies:
