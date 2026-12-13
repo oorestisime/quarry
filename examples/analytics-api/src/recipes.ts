@@ -1,5 +1,5 @@
 // #region setup
-import { createClickHouseDB, type ClickHouseClient } from "quarry";
+import { createClickHouseDB, param, type ClickHouseClient } from "quarry";
 import type { DB } from "./generated-schema";
 
 export function createAnalyticsDB(client: ClickHouseClient) {
@@ -8,6 +8,23 @@ export function createAnalyticsDB(client: ClickHouseClient) {
 
 export type AnalyticsDB = ReturnType<typeof createAnalyticsDB>;
 // #endregion setup
+
+// #region reminderCandidates
+export function reminderCandidates(db: AnalyticsDB, tenantId: number) {
+  return db
+    .selectFrom("events")
+    .prewhere("tenant_id", "=", tenantId)
+    .selectExpr((eb) => [
+      "user_id",
+      eb.fn.countIf(eb.cmp("event_type", "=", "signup")).as("signups"),
+      eb.fn.countIf(eb.cmp("event_type", "=", "purchase")).as("purchases"),
+    ])
+    .groupBy("user_id")
+    .having("signups", ">", param(0, "UInt64"))
+    .having("purchases", "=", param(0, "UInt64"))
+    .orderBy("user_id");
+}
+// #endregion reminderCandidates
 
 // #region dailyActivity
 export function dailyActivity(db: AnalyticsDB, tenantId: number) {
@@ -72,3 +89,11 @@ export function exportEvents(db: AnalyticsDB, tenantId: number) {
     .orderBy("event_type");
 }
 // #endregion exportEvents
+
+// #region backfillWindow
+export function backfillWindow(db: AnalyticsDB, tenantId: number, from: string, until: string) {
+  return exportEvents(db, tenantId)
+    .where("created_at", ">=", param(from, "DateTime"))
+    .where("created_at", "<", param(until, "DateTime"));
+}
+// #endregion backfillWindow

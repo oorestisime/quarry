@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  Type-safe ClickHouse queries for TypeScript services that have outgrown raw SQL.
+  Type-safe ClickHouse queries for production TypeScript.
 </p>
 
 <p align="center">
@@ -29,11 +29,10 @@
   <a href="https://github.com/oorestisime/quarry/issues/new?template=query.yml"><strong>Bring a real query</strong></a>
 </p>
 
-Quarry is for TypeScript backends, jobs, and internal tools that query
-ClickHouse directly. It becomes useful when SQL strings start spreading across
-route handlers, filters need to be composed conditionally, result interfaces
-drift from what ClickHouse actually returns, or a generic SQL builder stops at
-ClickHouse-specific syntax.
+Use Quarry when a ClickHouse query drives an application decision: who gets
+a reminder, which records need processing, or what belongs in a report.
+When you or a coding agent change a projection, TypeScript checks the code
+that consumes it. Keep fixture tests for the business rules.
 
 It stays deliberately close to SQL: queries are immutable, parameters remain
 visible, generated SQL is inspectable, and execution still goes through the
@@ -50,6 +49,8 @@ official ClickHouse client.
 
 ## When Quarry helps
 
+- **Background jobs** that select [reminder candidates](https://ch-quarry.vercel.app/docs/recipes/reminder-candidates)
+  or use the latest event per user to decide what to process.
 - **Application-facing analytics APIs** with filters assembled from typed
   request parameters.
 - **Product and event analytics** that use `PREWHERE`, `FINAL`, arrays,
@@ -78,40 +79,54 @@ ClickHouse database with the
 
 ## Quick look
 
+Find users who signed up but never purchased in tenant 1. This uses the
+[quickstart database](https://ch-quarry.vercel.app/docs/guides/getting-started).
+
 ```ts
 import { createClient } from "@clickhouse/client";
-import { createClickHouseDB } from "quarry";
+import { createClickHouseDB, param, type ClickHouseUInt64 } from "quarry";
 
 interface DB {
-  event_logs: {
-    user_id: number;
+  events: {
+    tenant_id: number;
+    user_id: ClickHouseUInt64;
     event_type: string;
-    event_date: string;
-    created_at: string;
   };
 }
 
-const db = createClickHouseDB<DB>({
-  client: createClient({ url: "http://localhost:8123" }),
+const client = createClient({
+  url: "http://localhost:8123",
+  database: "analytics",
+  username: "quarry",
+  password: "quarry",
 });
+const db = createClickHouseDB<DB>({ client });
 
 const query = db
-  .selectFrom("event_logs as e")
-  .selectExpr((eb) => ["e.event_type", eb.fn.count().as("events")])
-  .prewhere("e.event_date", ">=", "2026-08-01")
-  .where("e.event_type", "in", ["signup", "purchase"])
-  .groupBy("e.event_type")
-  .orderBy("events", "desc")
-  .limit(20);
+  .selectFrom("events")
+  .prewhere("tenant_id", "=", 1)
+  .selectExpr((eb) => [
+    "user_id",
+    eb.fn.countIf(eb.cmp("event_type", "=", "signup")).as("signups"),
+    eb.fn.countIf(eb.cmp("event_type", "=", "purchase")).as("purchases"),
+  ])
+  .groupBy("user_id")
+  .having("signups", ">", param(0, "UInt64"))
+  .having("purchases", "=", param(0, "UInt64"))
+  .orderBy("user_id");
 
-const compiled = query.toSQL();
-const rows = await query.execute();
-// Array<{ event_type: string; events: string }>
+try {
+  console.log(query.toSQL());
+  const rows = await query.execute();
+  console.log(rows.map((row) => row.user_id)); // ["1002"]
+} finally {
+  await client.close();
+}
 ```
 
-`events` is a `string` because ClickHouse returns `UInt64` that way through
-`@clickhouse/client`. Quarry models the value your program receives rather than
-giving it a more convenient but incorrect TypeScript type.
+The inferred IDs and counts are strings because Quarry explicitly requests
+quoted `UInt64` results to preserve precision. User 1001 purchased twice;
+user 2001 belongs to another tenant. Neither should receive a reminder.
 
 ## Why Quarry
 

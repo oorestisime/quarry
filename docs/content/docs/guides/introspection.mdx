@@ -223,7 +223,7 @@ Once you are happy with the generated file, use it like any handwritten DB type:
 
 ```ts
 import { createClickHouseDB } from "quarry";
-import type { DB } from "./db";
+import type { DB } from "./db.js";
 
 const db = createClickHouseDB<DB>();
 ```

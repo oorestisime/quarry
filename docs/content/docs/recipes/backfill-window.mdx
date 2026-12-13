@@ -1,0 +1,48 @@
+---
+title: Backfill a time window
+description: Process events in adjacent batches without duplicating a boundary event.
+---
+
+An export job needs to replay two days of events for one tenant. Extend the
+[ordered export](/docs/recipes/streaming-export) with a window that includes
+its start and excludes its end. The next batch starts exactly where this one
+ends. `BETWEEN` would include both endpoints.
+
+## Query
+
+Use the [shared setup](/docs/recipes#shared-setup) and `exportEvents` from the
+same file. The seed database interprets these `DateTime` strings in UTC.
+
+```ts recipe="backfillWindow"
+```
+
+```ts
+const batch = backfillWindow(db, 1, "2026-08-01 10:00:00", "2026-08-03 10:00:00");
+for await (const row of batch.stream()) {
+  console.log(row.user_id, row.created_at);
+}
+```
+
+## SQL
+
+```sql
+SELECT user_id, event_type, created_at
+FROM events
+PREWHERE tenant_id = {p0:Int64}
+WHERE created_at >= {p1:DateTime} AND created_at < {p2:DateTime}
+ORDER BY created_at ASC, user_id ASC, event_type ASC
+```
+
+## Result
+
+```json
+[
+  { "user_id": "1001", "event_type": "signup", "created_at": "2026-08-01 10:00:00" },
+  { "user_id": "1002", "event_type": "signup", "created_at": "2026-08-02 10:00:00" }
+]
+```
+
+The purchase at `2026-08-03 10:00:00` belongs to the next batch. On a fixed
+dataset, joining the two batches should give the same rows as one full export.
+If the job can retry after a partial write, make the destination idempotent.
+The time boundaries alone cannot prevent duplicates on retry or catch late arrivals.

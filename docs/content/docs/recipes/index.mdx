@@ -1,6 +1,6 @@
 ---
 title: Recipes
-description: Working analytics queries with generated SQL, inferred types, and expected results.
+description: Application and analytics queries with generated SQL, inferred types, and expected results.
 ---
 
 These recipes run on the [quickstart](/docs/guides/getting-started) database.
@@ -8,19 +8,25 @@ Start that database and generate its types first. Each example uses demo tenant
 1, whose four events span August 1–4, 2026.
 
 <DocCards>
-  <DocCard href="/docs/recipes/daily-activity" title="Daily activity" eyebrow="01 · GROUP BY">
+  <DocCard href="/docs/recipes/reminder-candidates" title="Select reminder candidates" eyebrow="countIf · HAVING">
+    Find users who signed up but never purchased.
+  </DocCard>
+  <DocCard href="/docs/recipes/backfill-window" title="Backfill a time window" eyebrow="WHERE · stream()">
+    Process adjacent batches without repeating the boundary event.
+  </DocCard>
+  <DocCard href="/docs/recipes/daily-activity" title="Daily activity" eyebrow="GROUP BY">
     Group by a date expression and return chart data.
   </DocCard>
-  <DocCard href="/docs/recipes/latest-event" title="Latest event per user" eyebrow="02 · LIMIT BY">
+  <DocCard href="/docs/recipes/latest-event" title="Latest event per user" eyebrow="LIMIT BY">
     Use an ordered query to select one row per group.
   </DocCard>
-  <DocCard href="/docs/recipes/optional-filters" title="Optional filters" eyebrow="03 · WHERE">
+  <DocCard href="/docs/recipes/optional-filters" title="Optional filters" eyebrow="WHERE">
     Extend immutable queries without losing result types.
   </DocCard>
-  <DocCard href="/docs/recipes/pagination" title="Pagination" eyebrow="04 · LIMIT / OFFSET">
+  <DocCard href="/docs/recipes/pagination" title="Pagination" eyebrow="LIMIT / OFFSET">
     Apply a stable order and page through grouped results.
   </DocCard>
-  <DocCard href="/docs/recipes/streaming-export" title="Streaming export" eyebrow="05 · stream()">
+  <DocCard href="/docs/recipes/streaming-export" title="Streaming export" eyebrow="stream()">
     Consume rows incrementally with cancellation.
   </DocCard>
   <DocCard href="/docs/recipes#shared-setup" title="Run any recipe" eyebrow="Shared setup" featured>
@@ -35,6 +41,10 @@ generated schema. This is their shared setup:
 
 ```ts recipe="setup"
 ```
+
+If you cloned the quickstart's `v0.10.0` tag, copy the reminder or backfill
+function from its recipe into `src/recipes.ts` and add `param` to the import
+from `quarry`. The tag includes `exportEvents` but predates these examples.
 
 In a script under `examples/analytics-api/src/`, create a client and pass the typed
 DB to a recipe. For example, save this as `run-recipe.ts`:
