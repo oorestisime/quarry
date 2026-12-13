@@ -29,6 +29,8 @@ try {
   for (const required of [
     "dist/index.mjs",
     "dist/index.d.mts",
+    "dist/effect.mjs",
+    "dist/effect.d.mts",
     "dist/index.d.mts.map",
     "src/index.ts",
     "README.md",
@@ -86,6 +88,57 @@ const query=createClickHouseDB().selectFrom("events").select(sql\`\${42}\`.as("v
 if(query.params.p0!==42) throw new Error("Packed runtime parameter binding failed");`,
   );
   execFileSync(process.execPath, [join(temporary, "runtime.mjs")], { stdio: "inherit" });
+  // Keep the root consumer above free of Effect. Unit tests use Effect 4;
+  // also exercise the published subpath against Effect 3 in a fresh install.
+  execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "effect@3.22.6"], {
+    cwd: temporary,
+    stdio: "inherit",
+  });
+  await writeFile(
+    join(temporary, "binding.mts"),
+    `
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
+import { createClickHouseDB } from "quarry";
+import * as Q from "quarry/effect";
+const query = createClickHouseDB<{ users: { id: number; name: string | null } }>()
+  .selectFrom("users").select("name");
+const rows: Stream.Stream<{ name: string | null }, Q.QuarryError> = Q.stream(query);
+const first: Effect.Effect<{ name: string | null } | undefined, Q.QuarryError> = Q.executeTakeFirst(query);
+// @ts-expect-error the selected field is nullable
+const invalid: Effect.Effect<{ name: string }[], Q.QuarryError> = Q.execute(query);
+const error = await Effect.runPromise(Effect.flip(Stream.runDrain(rows)));
+if (!(error instanceof Q.QuarryError) || error.operation !== "stream") throw error;
+// Effect 3 waits for iterator.return() even during a pending pull.
+let started!: (signal: AbortSignal) => void;
+const pending = new Promise<AbortSignal>(resolve => { started = resolve; });
+const stream = Q.stream(query, { client: {
+  query({abort_signal}) {
+    started(abort_signal!);
+    return new Promise<never>(() => {});
+  }
+}});
+const fiber = Effect.runFork(Stream.runDrain(stream));
+const signal = await pending;
+await Effect.runPromise(Fiber.interrupt(fiber));
+if (!signal.aborted) throw new Error("Pending stream was not interrupted");
+`,
+  );
+  await writeFile(
+    join(temporary, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: { strict: true, target: "ES2022", module: "NodeNext", types: [] },
+      files: ["binding.mts"],
+    }),
+  );
+  execFileSync(process.execPath, [resolve(root, compilers[version]), "-p", temporary], {
+    stdio: "inherit",
+  });
+  execFileSync(process.execPath, [join(temporary, "binding.mjs")], {
+    stdio: "inherit",
+    timeout: 15000,
+  });
   const mapPath = join(temporary, "node_modules/quarry/dist/index.d.mts.map");
   const map = JSON.parse(await readFile(mapPath, "utf8"));
   for (const sourcePath of map.sources) {

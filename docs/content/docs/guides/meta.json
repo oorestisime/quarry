@@ -12,6 +12,7 @@
     "ctes-and-subqueries",
     "aggregations",
     "inserts",
+    "effect",
     "debugging",
     "performance"
   ]
