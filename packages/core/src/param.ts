@@ -11,6 +11,11 @@ export class ClickHouseParam<T> {
  * In particular, prefer `param(...)` for query-side date/time values and other cases where
  * the runtime value shape should not rely on automatic inference alone.
  */
+export function param<T extends number>(
+  value: T,
+  clickhouseType: "UInt8",
+): ClickHouseParam<T> & { readonly clickhouseType: "UInt8" };
+export function param<T>(value: T, clickhouseType: string): ClickHouseParam<T>;
 export function param<T>(value: T, clickhouseType: string): ClickHouseParam<T> {
   return new ClickHouseParam(value, clickhouseType);
 }

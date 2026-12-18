@@ -69,6 +69,7 @@ The options object is rendered live from the source:
 `db` is an instance of `ClickHouseDB<...>`. The methods you actually use are:
 
 - `db.selectFrom(...)` &mdash; start a `SELECT` query
+- `db.predicate(source, build)` &mdash; [reuse a condition](/docs/guides/composition#reusable-predicates) in filters and conditional aggregates
 - `db.insertInto(...)` &mdash; start an `INSERT` query
 - `db.with(name, callback)` &mdash; add a CTE that the rest of the chain can
   reference

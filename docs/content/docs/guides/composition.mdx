@@ -57,9 +57,18 @@ const counts = await events.selectExpr(eb => [
 ```
 
 The callback runs once. Each query assigns its own parameter names. TypeScript
-requires the declared alias and a structurally compatible row, including after
-a join. If the callback may return `undefined`, handle the missing predicate
-explicitly before passing it to `where()`.
+checks the alias and the entire source row, even when the predicate uses only
+one column. A `leftJoinNullable()` makes the joined row nullable, so a predicate
+that requires non-null columns cannot be reused on that side of the join.
+If the callback may return `undefined`, handle the missing predicate explicitly
+before passing it to `where()`.
+
+Return a comparison, a logical group, a boolean expression, or a condition
+such as `eb.fn.hasAny(...)`. ClickHouse accepts `UInt8` and `Bool` conditions
+and their nullable forms. A TypeScript `number` could also represent an
+`Int32` or `Float64`, so compare a numeric flag explicitly, for example
+`eb.cmp("e.enabled", "=", 1)`. For custom conditions, `sql<boolean>` is a
+promise you make about the SQL result. Quarry cannot verify that annotation.
 
 ## Parameter-aware SQL fragments
 

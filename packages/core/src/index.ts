@@ -30,18 +30,13 @@ export { sql, identifier } from "./sql";
 
 export type { InferResult, Insertable, Selectable } from "./type-utils";
 
-export type {
-  CreateClickHouseDBOptions,
-  Predicate,
-  PredicateBuilder,
-  PredicateExpression,
-} from "./query/db";
+export type { CreateClickHouseDBOptions, Predicate, PredicateBuilder } from "./query/db";
 
 export { ClickHouseDB, createClickHouseDB } from "./query/db";
 
 export { Expression, AliasedExpression, ExpressionBuilder } from "./query/expression-builder";
 
-export type { WindowOptions } from "./query/expression-builder";
+export type { PredicateExpression, WindowOptions } from "./query/expression-builder";
 
 export type { CompiledInsertQuery } from "./query/insert-query-builder";
 

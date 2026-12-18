@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Reuse a schema-checked condition in filters and conditional aggregates with `db.predicate()`.
+
 ## [0.11.0] - 2026-12-13
 
 ### Added

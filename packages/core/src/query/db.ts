@@ -10,7 +10,7 @@ import type {
   ValidInsertableSourceName,
 } from "../type-utils";
 import { parseSourceExpression, resolveSourceColumns } from "./helpers";
-import { ExpressionBuilder, type Expression } from "./expression-builder";
+import { ExpressionBuilder, type PredicateExpression } from "./expression-builder";
 import { InsertQueryBuilder } from "./insert-query-builder";
 import { SelectQueryBuilder } from "./select-query-builder";
 import { TableSourceBuilder } from "./source-builder";
@@ -28,8 +28,6 @@ export type PredicateBuilder<
   DB extends DatabaseSchema,
   Source extends TableExpression<DB>,
 > = ExpressionBuilder<ScopeFromTableExpression<DB, Source> & QualifiedOnly, DB>;
-
-export type PredicateExpression = Expression<number | boolean | null, unknown>;
 
 export type Predicate<DB extends DatabaseSchema, Source extends TableExpression<DB>> = (builder: {
   readonly __scope: ScopeFromTableExpression<DB, Source>;
