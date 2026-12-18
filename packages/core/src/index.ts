@@ -30,7 +30,12 @@ export { sql, identifier } from "./sql";
 
 export type { InferResult, Insertable, Selectable } from "./type-utils";
 
-export type { CreateClickHouseDBOptions } from "./query/db";
+export type {
+  CreateClickHouseDBOptions,
+  Predicate,
+  PredicateBuilder,
+  PredicateExpression,
+} from "./query/db";
 
 export { ClickHouseDB, createClickHouseDB } from "./query/db";
 

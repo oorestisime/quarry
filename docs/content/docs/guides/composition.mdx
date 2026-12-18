@@ -37,6 +37,30 @@ the schema and values; they do not authorize access. Pass an abort signal when a
 request or job can be cancelled. Quarry passes it to the client and interrupts
 retry backoff when it is aborted.
 
+## Reusable predicates
+
+Use `db.predicate()` when the same condition belongs in several queries or in
+both a filter and an aggregate. Qualify every column so the condition still
+works when a join introduces another column with the same name.
+
+```ts
+const purchases = db.predicate("events as e", eb =>
+  eb.cmp("e.event_type", "=", "purchase")
+);
+
+const events = db.selectFrom("events as e").where("e.tenant_id", "=", tenantId);
+const rows = await events.select("e.created_at").where(purchases).execute();
+const counts = await events.selectExpr(eb => [
+  eb.fn.count().as("total"),
+  eb.fn.countIf(purchases(eb)).as("purchases"),
+]).execute();
+```
+
+The callback runs once. Each query assigns its own parameter names. TypeScript
+requires the declared alias and a structurally compatible row, including after
+a join. If the callback may return `undefined`, handle the missing predicate
+explicitly before passing it to `where()`.
+
 ## Parameter-aware SQL fragments
 
 Use `sql` for an expression that does not have a dedicated helper. Interpolated

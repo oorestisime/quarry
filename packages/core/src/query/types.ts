@@ -89,8 +89,13 @@ type QualifiedColumnRef<Scope extends ScopeMap> = {
   [K in ScopeAlias<Scope>]: `${K}.${Extract<keyof Scope[K], string>}`;
 }[ScopeAlias<Scope>];
 
-type UnqualifiedColumnRef<Scope extends ScopeMap> =
-  OnlyScopeAlias<Scope> extends infer Alias extends ScopeAlias<Scope>
+// An expression built separately from a query may later be used across joins.
+declare const qualifiedOnly: unique symbol;
+export type QualifiedOnly = { readonly [qualifiedOnly]: true };
+
+type UnqualifiedColumnRef<Scope extends ScopeMap> = Scope extends QualifiedOnly
+  ? never
+  : OnlyScopeAlias<Scope> extends infer Alias extends ScopeAlias<Scope>
     ? Extract<keyof Scope[Alias], string>
     : never;
 

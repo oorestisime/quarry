@@ -10,10 +10,34 @@ import type {
   ValidInsertableSourceName,
 } from "../type-utils";
 import { parseSourceExpression, resolveSourceColumns } from "./helpers";
+import { ExpressionBuilder, type Expression } from "./expression-builder";
 import { InsertQueryBuilder } from "./insert-query-builder";
 import { SelectQueryBuilder } from "./select-query-builder";
 import { TableSourceBuilder } from "./source-builder";
-import type { ScopeFromSourceExpression, SourceExpression, ValidSourceExpression } from "./types";
+import type {
+  QualifiedOnly,
+  ScopeFromTableExpression,
+  ScopeFromSourceExpression,
+  SourceExpression,
+  TableExpression,
+  ValidTableExpression,
+  ValidSourceExpression,
+} from "./types";
+
+export type PredicateBuilder<
+  DB extends DatabaseSchema,
+  Source extends TableExpression<DB>,
+> = ExpressionBuilder<ScopeFromTableExpression<DB, Source> & QualifiedOnly, DB>;
+
+export type PredicateExpression = Expression<number | boolean | null, unknown>;
+
+export type Predicate<DB extends DatabaseSchema, Source extends TableExpression<DB>> = (builder: {
+  readonly __scope: ScopeFromTableExpression<DB, Source>;
+}) => PredicateExpression;
+
+type PredicateSource<DB extends DatabaseSchema, Source extends TableExpression<DB>> = Source &
+  ValidTableExpression<DB, Source> &
+  (string extends keyof ScopeFromTableExpression<DB, Source> ? never : unknown);
 
 export interface CreateClickHouseDBOptions {
   client?: ClickHouseClient;
@@ -26,6 +50,25 @@ export class ClickHouseDB<DB extends DatabaseSchema, Sources extends DatabaseSch
     private readonly withs: CteNode[] = [],
     private readonly retries?: ClickHouseRetryOptions | undefined,
   ) {}
+
+  /** Build once with qualified references, then pass to where() or call inside an expression. */
+  predicate<const Source extends TableExpression<Sources>>(
+    source: PredicateSource<Sources, Source>,
+    build: (eb: PredicateBuilder<Sources, NoInfer<Source>>) => PredicateExpression,
+  ): Predicate<Sources, Source>;
+  predicate<const Source extends TableExpression<Sources>>(
+    source: PredicateSource<Sources, Source>,
+    build: (eb: PredicateBuilder<Sources, NoInfer<Source>>) => PredicateExpression | undefined,
+  ): Predicate<Sources, Source> | undefined;
+  predicate<const Source extends TableExpression<Sources>>(
+    _source: PredicateSource<Sources, Source>,
+    build: (eb: PredicateBuilder<Sources, NoInfer<Source>>) => PredicateExpression | undefined,
+  ): Predicate<Sources, Source> | undefined {
+    const expression = build(
+      new ExpressionBuilder<ScopeFromTableExpression<Sources, Source> & QualifiedOnly, Sources>(),
+    );
+    return expression === undefined ? undefined : () => expression;
+  }
 
   table<Table extends SourceName<DB>>(
     table: Table & ValidInsertableSourceName<DB, Table>,

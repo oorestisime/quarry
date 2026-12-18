@@ -18,6 +18,8 @@ import type {
   ExpressionPredicateValue,
   ParamLike,
   PredicateOperator,
+  PredicateValue,
+  QualifiedOnly,
   QueryLike,
   RefPredicateOperator,
   ResolveArrayElementType,
@@ -550,7 +552,30 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   ): Expression<number>;
 }
 
+type ComparisonValue<Scope, Value, Op extends PredicateOperator> = Scope extends QualifiedOnly
+  ?
+      | PredicateValue<Value, Op>
+      | Expression<Op extends "in" | "not in" ? readonly Value[] : Value, unknown>
+  : ExpressionPredicateValue<Value, Op> | Expression<Value>;
+
+type ComparableRef<
+  Scope extends ScopeMap,
+  Left extends ColumnRef<Scope>,
+  Right extends ColumnRef<Scope>,
+> = Scope extends QualifiedOnly
+  ? NonNullValue<ResolveColumnType<Scope, Right>> extends NonNullValue<
+      ResolvePredicateColumnType<Scope, Left>
+    >
+    ? Right
+    : never
+  : Right;
+
+type ConditionValue<Scope> = Scope extends QualifiedOnly ? number | boolean | null : unknown;
+
 export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseSchema = {}> {
+  /** Type-only witness for reusable predicates; a join may supply additional sources. */
+  declare readonly __scope: Scope;
+
   constructor(private readonly scopeColumns?: ScopeColumnMap | undefined) {}
 
   ref<Ref extends ColumnRef<Scope>>(
@@ -572,15 +597,12 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
   cmp<Ref extends ColumnRef<Scope>, Operator extends PredicateOperator>(
     left: Ref,
     operator: Operator,
-    right:
-      | ExpressionPredicateValue<ResolvePredicateColumnType<Scope, Ref>, Operator>
-      | Expression<ResolvePredicateColumnType<Scope, Ref>>
-      | QueryLike,
+    right: ComparisonValue<Scope, ResolvePredicateColumnType<Scope, Ref>, Operator> | QueryLike,
   ): Expression<number>;
   cmp<Value, Operator extends PredicateOperator>(
     left: Expression<Value>,
     operator: Operator,
-    right: ExpressionPredicateValue<Value, Operator> | Expression<Value> | QueryLike,
+    right: ComparisonValue<Scope, Value, Operator> | QueryLike,
   ): Expression<number>;
   cmp(
     left: ColumnRef<Scope> | Expression<unknown>,
@@ -1096,8 +1118,8 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
   cmpRef<Left extends ColumnRef<Scope>, Right extends ColumnRef<Scope>>(
     left: Left,
     operator: RefPredicateOperator,
-    right: Right,
-  ): Expression<unknown> {
+    right: Right & ComparableRef<Scope, Left, Right>,
+  ): Expression<ConditionValue<Scope>> {
     return new Expression({
       kind: "binary",
       left: { kind: "ref", name: left },
@@ -1106,7 +1128,9 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     });
   }
 
-  and(expressions: NonEmpty<Expression<unknown>>): Expression<unknown> {
+  and(
+    expressions: NonEmpty<Expression<ConditionValue<Scope>, unknown>>,
+  ): Expression<ConditionValue<Scope>> {
     if (expressions.length === 0) {
       throw new Error("AND requires at least one condition.");
     }
@@ -1118,7 +1142,9 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     });
   }
 
-  or(expressions: NonEmpty<Expression<unknown>>): Expression<unknown> {
+  or(
+    expressions: NonEmpty<Expression<ConditionValue<Scope>, unknown>>,
+  ): Expression<ConditionValue<Scope>> {
     if (expressions.length === 0) {
       throw new Error("OR requires at least one condition.");
     }
