@@ -18,6 +18,8 @@ import type {
   ExpressionPredicateValue,
   ParamLike,
   PredicateOperator,
+  PredicateValue,
+  QualifiedOnly,
   QueryLike,
   RefPredicateOperator,
   ResolveArrayElementType,
@@ -29,6 +31,19 @@ import type {
 type ScopeColumnMap = Record<string, QueryColumnMap>;
 
 type NonEmpty<T> = readonly [T, ...T[]];
+
+// UInt8 conditions and arbitrary numeric values both select as `number`.
+// Keep the distinction on the expression so it never leaks into result rows.
+declare const condition: unique symbol;
+type Condition<T = number> = Expression<T> & { readonly [condition]: true };
+export type PredicateExpression = Condition<number | null> | Expression<boolean | null, unknown>;
+type ConditionInput<Scope> = Scope extends QualifiedOnly
+  ? PredicateExpression
+  : Expression<unknown>;
+
+type LogicalResult<Scope> = Scope extends QualifiedOnly
+  ? Condition<number | null>
+  : Expression<unknown>;
 
 export interface WindowOptions {
   partitionBy?: readonly Expression<unknown>[];
@@ -263,7 +278,7 @@ type ResolveValueInputs<Scope extends ScopeMap, Values extends readonly ValueInp
 };
 
 type ConditionalBranches<Scope extends ScopeMap> = NonEmpty<
-  readonly [Expression<unknown>, ValueInput<Scope>]
+  readonly [ConditionInput<Scope>, ValueInput<Scope>]
 >;
 
 type AllNullable<Types extends readonly unknown[]> = Types extends readonly [
@@ -284,7 +299,7 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   rank(): Expression<string>;
   denseRank(): Expression<string>;
   count(value?: ValueInput<Scope>): Expression<string, WideIntegerInput>;
-  countIf(condition: Expression<unknown>): Expression<string, WideIntegerInput>;
+  countIf(condition: ConditionInput<Scope>): Expression<string, WideIntegerInput>;
   now(): Expression<string, string | Date>;
   today(): Expression<string, string | Date>;
   jsonExtractString(
@@ -294,17 +309,17 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   sum<Value extends ValueInput<Scope>>(value: Value): Expression<SumResult<Scope, Value>>;
   sumIf<Value extends ValueInput<Scope>>(
     value: Value,
-    condition: Expression<unknown>,
+    condition: ConditionInput<Scope>,
   ): Expression<SumResult<Scope, Value>>;
   avg(value: ValueInput<Scope>): Expression<number | null>;
-  avgIf(value: ValueInput<Scope>, condition: Expression<unknown>): Expression<number | null>;
+  avgIf(value: ValueInput<Scope>, condition: ConditionInput<Scope>): Expression<number | null>;
   min<Value extends ValueInput<Scope>>(value: Value): Expression<ResolveValueInput<Scope, Value>>;
   max<Value extends ValueInput<Scope>>(value: Value): Expression<ResolveValueInput<Scope, Value>>;
   uniq(value: ValueInput<Scope>): Expression<string, WideIntegerInput>;
   uniqExact(value: ValueInput<Scope>): Expression<string, WideIntegerInput>;
   uniqIf(
     value: ValueInput<Scope>,
-    condition: Expression<unknown>,
+    condition: ConditionInput<Scope>,
   ): Expression<string, WideIntegerInput>;
   groupArray<Value extends ValueInput<Scope>>(
     value: Value,
@@ -410,35 +425,35 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     element:
       | ParamLike<ResolveArrayElementType<Scope, Ref>>
       | Expression<ResolveArrayElementType<Scope, Ref>, unknown>,
-  ): Expression<number>;
+  ): Condition;
   has<Element>(
     array: Expression<readonly Element[], unknown>,
     element: ParamLike<Element> | Expression<Element, unknown>,
-  ): Expression<number>;
+  ): Condition;
   hasAny<Ref extends ArrayColumnRef<Scope>>(
     array: Ref,
     elements:
       | ParamLike<readonly ResolveArrayElementType<Scope, Ref>[]>
       | Expression<readonly ResolveArrayElementType<Scope, Ref>[], unknown>,
-  ): Expression<number>;
+  ): Condition;
   hasAny<Element>(
     array: Expression<readonly Element[], unknown>,
     elements: ParamLike<readonly Element[]> | Expression<readonly Element[], unknown>,
-  ): Expression<number>;
+  ): Condition;
   hasAll<Ref extends ArrayColumnRef<Scope>>(
     array: Ref,
     elements:
       | ParamLike<readonly ResolveArrayElementType<Scope, Ref>[]>
       | Expression<readonly ResolveArrayElementType<Scope, Ref>[], unknown>,
-  ): Expression<number>;
+  ): Condition;
   hasAll<Element>(
     array: Expression<readonly Element[], unknown>,
     elements: ParamLike<readonly Element[]> | Expression<readonly Element[], unknown>,
-  ): Expression<number>;
+  ): Condition;
   length<Ref extends ArrayColumnRef<Scope>>(array: Ref): Expression<string>;
   length<Element>(array: Expression<readonly Element[], unknown>): Expression<string>;
-  isNull<Value extends ValueInput<Scope>>(value: Value): Expression<number>;
-  isNotNull<Value extends ValueInput<Scope>>(value: Value): Expression<number>;
+  isNull<Value extends ValueInput<Scope>>(value: Value): Condition;
+  isNotNull<Value extends ValueInput<Scope>>(value: Value): Condition;
   nullIf<Value extends ValueInput<Scope>>(
     value: Value,
     nullValue: ComparableValueInput<ResolveValueInput<Scope, Value>>,
@@ -452,10 +467,10 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   ): Expression<NonNullValue<ResolveValueInput<Scope, Value>>>;
   empty<Value extends EmptyableInput<Scope>>(
     value: Value,
-  ): Expression<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>;
+  ): Condition<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>;
   notEmpty<Value extends EmptyableInput<Scope>>(
     value: Value,
-  ): Expression<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>;
+  ): Condition<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>;
   position<Value extends StringInput<Scope>, Needle extends StringValueInput>(
     value: Value,
     needle: Needle,
@@ -465,7 +480,7 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   like<Value extends StringInput<Scope>, Pattern extends StringValueInput>(
     value: Value,
     pattern: Pattern,
-  ): Expression<
+  ): Condition<
     MaybeNullable<
       ResolveRefOrExpressionInput<Scope, Value> | ResolveStringValueInput<Pattern>,
       number
@@ -474,7 +489,7 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   ilike<Value extends StringInput<Scope>, Pattern extends StringValueInput>(
     value: Value,
     pattern: Pattern,
-  ): Expression<
+  ): Condition<
     MaybeNullable<
       ResolveRefOrExpressionInput<Scope, Value> | ResolveStringValueInput<Pattern>,
       number
@@ -504,7 +519,7 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     value: Value,
   ): Expression<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, string>>;
   if<Then extends ValueInput<Scope>, Else extends ValueInput<Scope>>(
-    condition: Expression<unknown>,
+    condition: ConditionInput<Scope>,
     then: Then,
     elseValue: Else,
   ): Expression<ResolveValueInput<Scope, Then> | ResolveValueInput<Scope, Else>>;
@@ -522,7 +537,9 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
   floor<Value extends ValueInput<Scope>>(value: Value): Expression<ResolveValueInput<Scope, Value>>;
   countDistinct(value: ValueInput<Scope>): Expression<string>;
   now64(precision: number): Expression<string, string | Date>;
-  toUInt8<Value extends ExpressionInput<Scope>>(value: Value): CastExpression<Scope, Value, number>;
+  toUInt8<Value extends ExpressionInput<Scope>>(
+    value: Value,
+  ): Condition<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>;
   toYear(value: ExpressionInput<Scope>): Expression<number>;
   toMonth(value: ExpressionInput<Scope>): Expression<number>;
   dictGet<Dict extends SourceName<Sources>, Attr extends DictionaryAttributeName<Sources, Dict>>(
@@ -547,10 +564,35 @@ interface ExpressionBuilderFunctions<Scope extends ScopeMap, Sources extends Dat
     dictName: Dict & ValidDictionaryName<Sources, Dict>,
     key: ExpressionInput<Scope> | readonly ExpressionInput<Scope>[],
     rangeDate?: ExpressionInput<Scope>,
-  ): Expression<number>;
+  ): Condition;
 }
 
+type ComparisonValue<Scope, Value, Op extends PredicateOperator> = Scope extends QualifiedOnly
+  ?
+      | PredicateValue<Value, Op>
+      | Expression<Op extends "in" | "not in" ? readonly Value[] : Value | null, unknown>
+  : ExpressionPredicateValue<Value, Op> | Expression<Value>;
+
+type Compatible<Left, Right> = unknown extends Right
+  ? never
+  : NonNullValue<Right> extends NonNullValue<Left>
+    ? unknown
+    : NonNullValue<Left> extends NonNullValue<Right>
+      ? unknown
+      : never;
+
+type ComparableRef<
+  Scope extends ScopeMap,
+  Left extends ColumnRef<Scope>,
+  Right extends ColumnRef<Scope>,
+> = Scope extends QualifiedOnly
+  ? Compatible<ResolvePredicateColumnType<Scope, Left>, ResolveColumnType<Scope, Right>>
+  : Right;
+
 export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseSchema = {}> {
+  /** A consuming query may add sources, but must include the predicate's row. */
+  declare readonly __scope: Scope;
+
   constructor(private readonly scopeColumns?: ScopeColumnMap | undefined) {}
 
   ref<Ref extends ColumnRef<Scope>>(
@@ -559,6 +601,8 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     return new Expression({ kind: "ref", name: ref }, this.resolveClickHouseType(ref));
   }
 
+  val(value: ClickHouseParam<number> & { readonly clickhouseType: "UInt8" }): Condition;
+  val<T>(value: ParamLike<T>): Expression<T>;
   val<T>(value: ParamLike<T>): Expression<T> {
     const node = createValueNode(value);
 
@@ -569,19 +613,24 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
     return new Expression({ kind: "raw", sql });
   }
 
+  cmp<Ref extends ColumnRef<Scope>, Right>(
+    left: Ref,
+    operator: RefPredicateOperator,
+    right: Expression<Right, unknown> &
+      (Scope extends QualifiedOnly
+        ? Compatible<ResolvePredicateColumnType<Scope, Ref>, Right>
+        : never),
+  ): Condition;
   cmp<Ref extends ColumnRef<Scope>, Operator extends PredicateOperator>(
     left: Ref,
     operator: Operator,
-    right:
-      | ExpressionPredicateValue<ResolvePredicateColumnType<Scope, Ref>, Operator>
-      | Expression<ResolvePredicateColumnType<Scope, Ref>>
-      | QueryLike,
-  ): Expression<number>;
+    right: ComparisonValue<Scope, ResolvePredicateColumnType<Scope, Ref>, Operator> | QueryLike,
+  ): Condition;
   cmp<Value, Operator extends PredicateOperator>(
     left: Expression<Value>,
     operator: Operator,
-    right: ExpressionPredicateValue<Value, Operator> | Expression<Value> | QueryLike,
-  ): Expression<number>;
+    right: ComparisonValue<Scope, Value, Operator> | QueryLike,
+  ): Condition;
   cmp(
     left: ColumnRef<Scope> | Expression<unknown>,
     operator: PredicateOperator,
@@ -820,31 +869,21 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
       ]);
     },
     has: (array: ArrayInput<Scope>, element: ParamLike<unknown> | Expression<unknown>) =>
-      this.callFunction<number>("has", [this.toExpr(array), this.toValueExpr(element)], "UInt8"),
+      this.callCondition("has", [this.toExpr(array), this.toValueExpr(element)]),
     hasAny: (
       array: ArrayInput<Scope>,
       elements: ParamLike<readonly unknown[]> | Expression<readonly unknown[], unknown>,
-    ) =>
-      this.callFunction<number>(
-        "hasAny",
-        [this.toExpr(array), this.toValueExpr(elements)],
-        "UInt8",
-      ),
+    ) => this.callCondition("hasAny", [this.toExpr(array), this.toValueExpr(elements)]),
     hasAll: (
       array: ArrayInput<Scope>,
       elements: ParamLike<readonly unknown[]> | Expression<readonly unknown[], unknown>,
-    ) =>
-      this.callFunction<number>(
-        "hasAll",
-        [this.toExpr(array), this.toValueExpr(elements)],
-        "UInt8",
-      ),
+    ) => this.callCondition("hasAll", [this.toExpr(array), this.toValueExpr(elements)]),
     length: (array: ArrayInput<Scope>) =>
       this.callFunction<string>("length", [this.toExpr(array)], "UInt64"),
     isNull: <Value extends ValueInput<Scope>>(value: Value) =>
-      this.callFunction<number>("isNull", [this.toExpr(value)], "UInt8"),
+      this.callCondition("isNull", [this.toExpr(value)]),
     isNotNull: <Value extends ValueInput<Scope>>(value: Value) =>
-      this.callFunction<number>("isNotNull", [this.toExpr(value)], "UInt8"),
+      this.callCondition("isNotNull", [this.toExpr(value)]),
     nullIf: <Value extends ValueInput<Scope>>(
       value: Value,
       nullValue: ComparableValueInput<ResolveValueInput<Scope, Value>>,
@@ -872,13 +911,13 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         this.toValueExpr(defaultValue),
       ]),
     empty: <Value extends EmptyableInput<Scope>>(value: Value) =>
-      this.callFunction<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>(
+      this.callCondition<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>(
         "empty",
         [this.toExpr(value)],
         this.resolveMaybeNullableUInt8Type(value),
       ),
     notEmpty: <Value extends EmptyableInput<Scope>>(value: Value) =>
-      this.callFunction<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>(
+      this.callCondition<MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>>(
         "notEmpty",
         [this.toExpr(value)],
         this.resolveMaybeNullableUInt8Type(value),
@@ -894,7 +933,7 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
       value: Value,
       pattern: Pattern,
     ) =>
-      this.callFunction<
+      this.callCondition<
         MaybeNullable<
           ResolveRefOrExpressionInput<Scope, Value> | ResolveStringValueInput<Pattern>,
           number
@@ -908,7 +947,7 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
       value: Value,
       pattern: Pattern,
     ) =>
-      this.callFunction<
+      this.callCondition<
         MaybeNullable<
           ResolveRefOrExpressionInput<Scope, Value> | ResolveStringValueInput<Pattern>,
           number
@@ -1023,7 +1062,9 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         `DateTime64(${precision})`,
       ),
     toUInt8: <Value extends ExpressionInput<Scope>>(value: Value) =>
-      this.callCastFunction<number, Value>("toUInt8", value, "UInt8"),
+      this.callCastFunction<number, Value>("toUInt8", value, "UInt8") as Condition<
+        MaybeNullable<ResolveRefOrExpressionInput<Scope, Value>, number>
+      >,
     toYear: (value: ExpressionInput<Scope>) =>
       this.callFunction<number>("toYear", [this.toExpr(value)], "UInt16"),
     toMonth: (value: ExpressionInput<Scope>) =>
@@ -1089,24 +1130,24 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
         args.push(this.toExpr(rangeDate));
       }
 
-      return this.callFunction<number>("dictHas", args, "UInt8");
+      return this.callCondition("dictHas", args);
     },
   };
 
   cmpRef<Left extends ColumnRef<Scope>, Right extends ColumnRef<Scope>>(
     left: Left,
     operator: RefPredicateOperator,
-    right: Right,
-  ): Expression<unknown> {
+    right: Right & ComparableRef<Scope, Left, Right>,
+  ): LogicalResult<Scope> {
     return new Expression({
       kind: "binary",
       left: { kind: "ref", name: left },
       op: operator,
       right: { kind: "ref", name: right },
-    });
+    }) as LogicalResult<Scope>;
   }
 
-  and(expressions: NonEmpty<Expression<unknown>>): Expression<unknown> {
+  and(expressions: NonEmpty<ConditionInput<Scope>>): LogicalResult<Scope> {
     if (expressions.length === 0) {
       throw new Error("AND requires at least one condition.");
     }
@@ -1115,10 +1156,10 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
       kind: "logical",
       op: "AND",
       conditions: expressions.map((expression) => expression.node),
-    });
+    }) as LogicalResult<Scope>;
   }
 
-  or(expressions: NonEmpty<Expression<unknown>>): Expression<unknown> {
+  or(expressions: NonEmpty<ConditionInput<Scope>>): LogicalResult<Scope> {
     if (expressions.length === 0) {
       throw new Error("OR requires at least one condition.");
     }
@@ -1127,7 +1168,15 @@ export class ExpressionBuilder<Scope extends ScopeMap, Sources extends DatabaseS
       kind: "logical",
       op: "OR",
       conditions: expressions.map((expression) => expression.node),
-    });
+    }) as LogicalResult<Scope>;
+  }
+
+  private callCondition<T = number>(
+    name: string,
+    args: readonly ExprNode[],
+    clickhouseType = "UInt8",
+  ): Condition<T> {
+    return this.callFunction<T>(name, args, clickhouseType) as Condition<T>;
   }
 
   private callCastFunction<Output, Value extends ExpressionInput<Scope>, Where = Output>(

@@ -15,6 +15,10 @@ Builders are immutable: `where()` returns a new query. Assigning it back to
 `query` is what makes the optional filter take effect. This branch changes only
 a predicate, so both paths retain the same result shape.
 
+To share the same optional condition across queries, use
+[`db.predicate()`](/docs/guides/composition#reusable-predicates) and check
+for `undefined` before applying it.
+
 ```ts
 const query = filteredCounts(db, 1, {
   from: "2026-08-04 00:00:00",

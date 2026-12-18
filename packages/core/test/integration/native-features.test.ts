@@ -31,6 +31,26 @@ describe("native composition and runtime contracts", () => {
   afterAll(async () => {
     await stopClickHouse(context);
   });
+
+  it("reuses a qualified predicate before and after a join", async () => {
+    const firstTwo = db.predicate("users as u", (eb) =>
+      eb.or([eb.cmp("u.id", "=", 1), eb.cmp("u.id", "=", 2)]),
+    );
+    const users = db.selectFrom("users as u");
+    expect(
+      await users
+        .select("u.id as id")
+        .where(firstTwo)
+        .orderBy("u.id")
+        .execute({ client: context.client }),
+    ).toEqual([{ id: 1 }, { id: 2 }]);
+    const counts = users
+      .innerJoin("event_logs as e", "u.id", "e.user_id")
+      .selectExpr((eb) => [eb.fn.countIf(firstTwo(eb)).as("matches")]);
+    expect(counts.toSQL().query).toContain("countIf(u.id = {p0:Int64} OR u.id = {p1:Int64})");
+    expect(await counts.execute({ client: context.client })).toEqual([{ matches: "3" }]);
+  });
+
   it("returns nullable right-side values and preserves defaults for ordinary left joins", async () => {
     const ordinary = db
       .selectFrom("users as u")

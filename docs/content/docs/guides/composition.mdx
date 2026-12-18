@@ -37,6 +37,39 @@ the schema and values; they do not authorize access. Pass an abort signal when a
 request or job can be cancelled. Quarry passes it to the client and interrupts
 retry backoff when it is aborted.
 
+## Reusable predicates
+
+Use `db.predicate()` when the same condition belongs in several queries or in
+both a filter and an aggregate. Qualify every column so the condition still
+works when a join introduces another column with the same name.
+
+```ts
+const purchases = db.predicate("events as e", eb =>
+  eb.cmp("e.event_type", "=", "purchase")
+);
+
+const events = db.selectFrom("events as e").where("e.tenant_id", "=", tenantId);
+const rows = await events.select("e.created_at").where(purchases).execute();
+const counts = await events.selectExpr(eb => [
+  eb.fn.count().as("total"),
+  eb.fn.countIf(purchases(eb)).as("purchases"),
+]).execute();
+```
+
+The callback runs once. Each query assigns its own parameter names. TypeScript
+checks the alias and the entire source row, even when the predicate uses only
+one column. A `leftJoinNullable()` makes the joined row nullable, so a predicate
+that requires non-null columns cannot be reused on that side of the join.
+If the callback may return `undefined`, handle the missing predicate explicitly
+before passing it to `where()`.
+
+Return a comparison, a logical group, a boolean expression, or a condition
+such as `eb.fn.hasAny(...)`. ClickHouse accepts `UInt8` and `Bool` conditions
+and their nullable forms. A TypeScript `number` could also represent an
+`Int32` or `Float64`, so compare a numeric flag explicitly, for example
+`eb.cmp("e.enabled", "=", 1)`. For custom conditions, `sql<boolean>` is a
+promise you make about the SQL result. Quarry cannot verify that annotation.
+
 ## Parameter-aware SQL fragments
 
 Use `sql` for an expression that does not have a dedicated helper. Interpolated
