@@ -8,7 +8,7 @@ export function BuilderExample({ labels, children }: { labels: string[]; childre
     <div className="min-w-0 overflow-hidden rounded-xl border border-fd-border bg-fd-background shadow-lg shadow-black/5">
       <div
         role="group"
-        aria-label="Count purchases or distinct buyers"
+        aria-label="View the query in TypeScript or SQL"
         className="flex items-center gap-1 border-b border-fd-border p-3 text-sm"
       >
         {labels.map((label, index) => (
@@ -22,10 +22,19 @@ export function BuilderExample({ labels, children }: { labels: string[]; childre
           </button>
         ))}
         <span className="ms-auto me-2 hidden font-mono text-xs text-fd-muted-foreground sm:inline">
-          analytics.ts
+          {selected === 0 ? "events.ts" : "events.sql"}
         </span>
       </div>
-      <div aria-live="polite">{children[selected]}</div>
+      <div aria-live="polite" className="grid">
+        {children.map((view, index) => (
+          <div
+            key={labels[index]}
+            className={`col-start-1 row-start-1 min-w-0 ${selected === index ? "" : "invisible"}`}
+          >
+            {view}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

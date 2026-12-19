@@ -48,19 +48,38 @@ test("docs recipes compile and return their displayed ClickHouse results", async
   ] as const;
   try {
     const readme = await readFile(new URL("../../../README.md", import.meta.url), "utf8");
-    const [builder, checker] = readme.split("## Check existing SQL");
-    const purchases = db
-      .selectFrom("events")
-      .prewhere("tenant_id", "=", 1)
-      .where("event_type", "=", "purchase")
-      .selectExpr((eb) => [eb.fn.count().as("purchases"), eb.fn.uniqExact("user_id").as("buyers")]);
-    const { query, params } = purchases.toSQL();
-    assert.equal(normalizeSQL(query), normalizeSQL(codeBlock(builder, "sql")));
-    assert.deepEqual(params, { p0: 1, p1: "purchase" });
-    assert.deepEqual(await purchases.execute(), [{ purchases: "2", buyers: "1" }]);
+    const homepage = await readFile(
+      new URL("../../../docs/app/(home)/page.tsx", import.meta.url),
+      "utf8",
+    );
+    const source = await readFile(new URL("../src/recipes.ts", import.meta.url), "utf8");
+    const chain = source.match(/\/\/ #region latestEvents\b.*?return db([^;]+);/s)?.[1];
+    assert.ok(chain, "Missing latestEvents query");
+    const [snippet, resultType] = codeBlock(readme, "ts").split("\n// ");
+    const compact = (text: string) => text.replace(/\s+\./g, ".");
+    assert.ok(
+      compact(snippet).includes(compact(`await db${chain}.execute()`)),
+      "README query differs from the latestEvents recipe",
+    );
+    assert.ok(homepage.includes(snippet), "README and homepage queries differ");
+    assert.ok(
+      resultType && homepage.includes(resultType),
+      "README and homepage result types differ",
+    );
+    const { query, params } = latestEvents(db, 1).toSQL();
+    assert.ok(
+      normalizeSQL(homepage).includes(normalizeSQL(query)),
+      "Homepage SQL differs from the builder output",
+    );
+    assert.deepEqual(params, { p0: 1 });
+    assert.ok(homepage.includes(`{ p0: ${params.p0} }`), "Homepage parameter differs");
 
-    // Run the same SQL the README pipes into the checker, then its suggested fix.
-    const original = codeBlock(checker, "bash").match(/^echo "([^"]+)" \|/)?.[1];
+    // Run the diagnostics guide's CLI example, then its suggested fix.
+    const checker = await readFile(
+      new URL("../../../docs/content/docs/guides/diagnostics.mdx", import.meta.url),
+      "utf8",
+    );
+    const original = codeBlock(checker, "bash").match(/^echo "([^"]+)" \|/m)?.[1];
     assert.ok(original, "Missing SQL in the CLI example");
     for (const [query, expected] of [
       [original, "4"],
