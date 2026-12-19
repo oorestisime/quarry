@@ -15,9 +15,7 @@ const views = [
   {
     label: "TypeScript",
     language: "typescript",
-    code: `const db = createClickHouseDB<DB>({ client });
-
-// Latest event per user
+    code: `// Latest event per user
 const rows = await db.selectFrom("events")
   .select("user_id", "event_type", "created_at")
   .prewhere("tenant_id", "=", tenantId)
@@ -30,7 +28,10 @@ const rows = await db.selectFrom("events")
   {
     label: "Generated SQL",
     language: "sql",
-    code: `SELECT user_id, event_type, created_at
+    code: `SELECT
+  user_id,
+  event_type,
+  created_at
 FROM events
 PREWHERE tenant_id = {p0:Int64}
 ORDER BY created_at DESC
@@ -107,7 +108,7 @@ export default function HomePage() {
               />
               <div className="border-t border-fd-border bg-fd-muted/40 px-5 py-4">
                 <p className={eyebrow}>{caption}</p>
-                <code className="mt-2 block text-sm">{detail}</code>
+                <code className="mt-2 block text-xs sm:text-[13px]">{detail}</code>
               </div>
             </div>
           ))}

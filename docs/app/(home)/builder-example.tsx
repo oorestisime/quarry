@@ -22,7 +22,7 @@ export function BuilderExample({ labels, children }: { labels: string[]; childre
           </button>
         ))}
         <span className="ms-auto me-2 hidden font-mono text-xs text-fd-muted-foreground sm:inline">
-          Latest event per user
+          {selected === 0 ? "events.ts" : "events.sql"}
         </span>
       </div>
       <div aria-live="polite" className="grid">
