@@ -10,7 +10,7 @@ You can also check an existing `SELECT` without executing it.
 ## Start with a working example
 
 <DocCards>
-  <DocCard href="/docs/guides/getting-started" title="Your first analytics endpoint" eyebrow="TypeScript · Query builder">
+  <DocCard href="/docs/guides/getting-started" title="Run your first query" eyebrow="TypeScript · Query builder">
     Start ClickHouse, generate your types, and run a query on real seed data.
     Follow the SQL all the way to the JSON response.
   </DocCard>
@@ -22,19 +22,19 @@ You can also check an existing `SELECT` without executing it.
 Try [the builder playground](/playground) or [the SQL checker](/#check) in your
 browser. Already have a client? [Add Quarry to your existing project](/docs/guides/existing-project).
 
-## Build something useful
+## Query examples
 
 <DocCards>
-  <DocCard href="/docs/recipes/daily-activity" title="Daily activity" eyebrow="01 · Aggregation">
-    Turn events into a daily series for a chart.
-  </DocCard>
-  <DocCard href="/docs/recipes/latest-event" title="Latest event per user" eyebrow="02 · LIMIT BY">
+  <DocCard href="/docs/recipes/latest-event" title="Latest event per user" eyebrow="01 · LIMIT BY">
     Select one recent event from each user's history.
   </DocCard>
-  <DocCard href="/docs/recipes/optional-filters" title="Dashboard filters" eyebrow="03 · Composition">
+  <DocCard href="/docs/recipes/daily-activity" title="Daily activity" eyebrow="02 · Aggregation">
+    Group events by day and count the rows in each group.
+  </DocCard>
+  <DocCard href="/docs/recipes/optional-filters" title="Optional filters" eyebrow="03 · Composition">
     Add optional filters while keeping typed inputs and results.
   </DocCard>
-  <DocCard href="/docs/recipes/pagination" title="Paginated reports" eyebrow="04 · Ordering">
+  <DocCard href="/docs/recipes/pagination" title="Pagination" eyebrow="04 · Ordering">
     Page through grouped results in a stable order.
   </DocCard>
   <DocCard href="/docs/recipes/streaming-export" title="Streaming exports" eyebrow="05 · Execution">

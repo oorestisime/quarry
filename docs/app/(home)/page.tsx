@@ -11,10 +11,34 @@ const example = `SELECT count(event_type = 'purchase')
 FROM events
 WHERE tenant_id = 1`;
 
-const counts = [
-  { label: "Purchases", expression: 'count().as("purchases")', field: "purchases", value: "2" },
-  { label: "Buyers", expression: 'uniqExact("user_id").as("buyers")', field: "buyers", value: "1" },
-];
+const views = [
+  {
+    label: "TypeScript",
+    language: "typescript",
+    code: `const db = createClickHouseDB<DB>({ client });
+
+// Latest event per user
+const rows = await db.selectFrom("events")
+  .select("user_id", "event_type", "created_at")
+  .prewhere("tenant_id", "=", tenantId)
+  .orderBy("created_at", "desc")
+  .limitBy(1, "user_id")
+  .execute();`,
+    caption: "Inferred result",
+    detail: "{ user_id: string; event_type: string; created_at: string }[]",
+  },
+  {
+    label: "Generated SQL",
+    language: "sql",
+    code: `SELECT user_id, event_type, created_at
+FROM events
+PREWHERE tenant_id = {p0:Int64}
+ORDER BY created_at DESC
+LIMIT 1 BY user_id`,
+    caption: "Bound parameters for tenant 1",
+    detail: "{ p0: 1 }",
+  },
+] as const;
 
 const recipes = [
   ["reminder-candidates", "Who signed up but never purchased?", "countIf · HAVING"],
@@ -73,27 +97,17 @@ export default function HomePage() {
             </a>
           </p>
         </div>
-        <BuilderExample labels={counts.map(({ label }) => label)}>
-          {counts.map(({ field, expression, value }) => (
-            <div key={field}>
+        <BuilderExample labels={views.map(({ label }) => label)}>
+          {views.map(({ language, code, caption, detail }) => (
+            <div key={language} className="flex h-full flex-col">
               <HighlightedCode
-                language="typescript"
-                code={`const db = createClickHouseDB<DB>({ client });
-
-const rows = await db.selectFrom("events")
-  .prewhere("tenant_id", "=", 1)
-  .where("event_type", "=", "purchase")
-  .selectExpr(eb => [
-    eb.fn.${expression}
-  ])
-  .execute();
-
-// Inferred: { ${field}: string }[]`}
-                className="whitespace-pre-wrap break-words p-4 text-xs leading-6 sm:p-5 sm:text-[14px]"
+                language={language}
+                code={code}
+                className="flex-1 whitespace-pre-wrap break-words p-4 text-xs leading-6 sm:p-5 sm:text-[14px]"
               />
               <div className="border-t border-fd-border bg-fd-muted/40 px-5 py-4">
-                <p className={eyebrow}>Quickstart result</p>
-                <code className="mt-2 block text-sm">{`[{ ${field}: "${value}" }]`}</code>
+                <p className={eyebrow}>{caption}</p>
+                <code className="mt-2 block text-sm">{detail}</code>
               </div>
             </div>
           ))}
@@ -123,7 +137,7 @@ const rows = await db.selectFrom("events")
             </h2>
             <p className="my-4 leading-relaxed text-fd-muted-foreground">
               Inspect the query with <code>toSQL()</code>. Values travel separately as typed
-              parameters. Use the same builder for a chart, a filtered report or a streamed export.
+              parameters. Add a filter and inspect how the SQL and bindings change.
             </p>
             <Link className={link} href="/docs/recipes/optional-filters">
               Compose optional filters →
@@ -136,7 +150,7 @@ const rows = await db.selectFrom("events")
         <div>
           <p className={eyebrow}>Optional SQL diagnostics</p>
           <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Would this query count four purchases or two?
+            Check SQL before you run it.
           </h2>
           <p className="mt-5 leading-relaxed text-fd-muted-foreground">
             In the{" "}
