@@ -31,7 +31,7 @@ benchmark.
 
 ## Reproduce the four-way comparison
 
-The [comparison fixture](https://github.com/oorestisime/quarry/tree/v0.11.0/examples/comparison)
+The [comparison fixture](https://github.com/oorestisime/quarry/tree/v0.12.0/examples/comparison)
 runs the same tenant-scoped grouping query, with and without an optional event
 filter, through raw `@clickhouse/client`, Quarry, Kysely with
 `@founderpath/kysely-clickhouse`, and standalone `@hypequery/clickhouse`. It checks
@@ -50,7 +50,7 @@ requests quoted integers. The differences show up when writing or editing the qu
 | Implementation in the fixture | How TypeScript knows the count is a string | Tenant filter |
 | --- | --- | --- |
 | Raw client 1.18.2 | A result interface supplied by the caller | `PREWHERE` in SQL |
-| Quarry 0.11.0 | Inferred from `eb.fn.count()` | `.prewhere()` |
+| Quarry 0.12.0 | Inferred from `eb.fn.count()` | `.prewhere()` |
 | Kysely 0.28.5 + Founderpath 1.7.0 | `countAll<string>()` and `sql<string>` for `uniqExact` | `.where()` |
 | hypequery 2.9.1 | Inferred by the standalone builder | `.prewhere()` |
 

@@ -1,12 +1,12 @@
 ---
 title: Versions and upgrading
-description: Use Quarry 0.11.0 and migrate queries from 0.10.0 or 0.9.x.
+description: Use Quarry 0.12.0 and upgrade from 0.11.0, 0.10.0 or 0.9.x.
 ---
 
 ## Which version do these docs describe?
 
-These docs target **Quarry 0.11.0** and **@oorestisime/quarry-cli 0.11.0**.
-Use the matching packages and `v0.11.0` example checkout when following a guide.
+These docs target **Quarry 0.12.0** and **@oorestisime/quarry-cli 0.12.0**.
+Use the matching packages and `v0.12.0` example checkout when following a guide.
 
 <ReleaseStatus />
 
@@ -16,8 +16,33 @@ Use the matching packages and `v0.11.0` example checkout when following a guide.
 - **Upgrading:** start with the changes below. From 0.9.x, also apply the
   [earlier migration notes](#upgrade-from-09x).
 - **Checking your installation:** run `npm ls quarry` or `pnpm why quarry`.
-  See the [0.11.0 changelog](https://github.com/oorestisime/quarry/blob/v0.11.0/CHANGELOG.md)
+  See the [0.12.0 changelog](https://github.com/oorestisime/quarry/blob/v0.12.0/CHANGELOG.md)
   for the complete release changes.
+
+## Upgrade from 0.11.0
+
+```bash
+npm install quarry@0.12.0
+npm install --save-dev @oorestisime/quarry-cli@0.12.0
+```
+
+`db.predicate()` lets you define a condition once and use it to fetch matching
+rows or count matches alongside other totals. Existing inline filters still work.
+You can keep your generated schema and skip the CLI install if you only use core.
+
+```ts
+const purchase = db.predicate("events as e", eb => eb.cmp("e.event_type", "=", "purchase"));
+const events = db.selectFrom("events as e").where("e.tenant_id", "=", tenantId);
+const orders = events.select("e.user_id").where(purchase);
+const totals = events.selectExpr(eb => [
+  eb.fn.count().as("events"),
+  eb.fn.countIf(purchase(eb)).as("purchases"),
+]);
+```
+
+Use qualified column names and the same alias in each query. TypeScript checks
+the entire source row for compatibility. See [reusable predicates](/docs/guides/composition#reusable-predicates)
+for nullable joins, optional filters and numeric flags.
 
 ## Changes in 0.11.0
 
@@ -32,12 +57,7 @@ Use the matching packages and `v0.11.0` example checkout when following a guide.
 
 ## Upgrade from 0.10.0
 
-```bash
-npm install quarry@0.11.0
-npm install --save-dev @oorestisime/quarry-cli@0.11.0
-```
-
-Run your type checks and review these changes:
+Install the packages above, run your type checks and review these changes:
 
 - **Nullable results:** handle `null` for nullable casts, `avg`, `avgIf`,
   numeric `quantile`, sums over nullable inputs, and `argMin`/`argMax` with
@@ -55,7 +75,7 @@ Run your type checks and review these changes:
 - **Introspection:** remove unknown flags, which now fail before writing.
   Regenerate types and review native `JSON` columns and renamed interfaces
   where generated names previously collided. Generated-column metadata still
-  requires core 0.10.0 or newer; use 0.11.0 for the diagnostics API.
+  requires core 0.10.0 or newer; the diagnostics API requires 0.11.0 or newer.
 
 ## Changes in 0.10.0
 
@@ -106,22 +126,22 @@ when you need a different output representation.
 
 ### Regenerate schema types with the matching CLI
 
-Use **@oorestisime/quarry-cli 0.11.0** with **quarry 0.11.0**. The CLI emits
+Use **@oorestisime/quarry-cli 0.12.0** with **quarry 0.12.0**. The CLI emits
 `Generated` and `GeneratedAlways` metadata, which requires Quarry 0.10.0 or
 newer. Review the generated diff and run your application's type checks;
 defaulted and non-writable columns have different insert requirements.
 
 ```bash
-npm install quarry@0.11.0 @clickhouse/client
-npx @oorestisime/quarry-cli@0.11.0 introspect --config quarry.introspect.json
+npm install quarry@0.12.0 @clickhouse/client
+npx @oorestisime/quarry-cli@0.12.0 introspect --config quarry.introspect.json
 ```
 
 ## Package rename
 
 Starting with 0.9.0, the core package is `quarry`. The scoped package
 `@oorestisime/quarry@0.8.1` is a compatibility wrapper pinned to Quarry 0.9.0;
-it does not upgrade you to 0.11.0. Replace the scoped dependency with
-`quarry@0.11.0` and update core imports to `quarry` when migrating.
+it does not upgrade you to 0.12.0. Replace the scoped dependency with
+`quarry@0.12.0` and update core imports to `quarry` when migrating.
 The CLI is still named `@oorestisime/quarry-cli`.
 
 ## Compatibility policy

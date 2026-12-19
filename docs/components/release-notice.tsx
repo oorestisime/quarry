@@ -43,8 +43,8 @@ export function ReleaseStatus() {
       {docsRelease.version} Git tag are not published yet. The versioned install and checkout
       commands in these docs become available at publication. For an existing npm installation,
       consult the{" "}
-      <a href="https://github.com/oorestisime/quarry/tree/v0.10.0/docs/content/docs">
-        0.10.0 documentation
+      <a href="https://github.com/oorestisime/quarry/tree/v0.11.0/docs/content/docs">
+        0.11.0 documentation
       </a>
       .
     </p>

@@ -2,13 +2,13 @@
 
 Offline ClickHouse query checks and Quarry DB type introspection.
 
-CLI 0.11.0 requires Node 22 or newer. Its generated `Generated` and
+CLI 0.12.0 requires Node 22 or newer. Its generated `Generated` and
 `GeneratedAlways` metadata requires `quarry` 0.10.0 or newer in your application.
 
 ## Check SQL
 
 ```bash
-npm install --save-dev @oorestisime/quarry-cli@0.11.0
+npm install --save-dev @oorestisime/quarry-cli@0.12.0
 echo "SELECT count(status = 'active') FROM users" | npx quarry check -
 npx quarry introspect --database analytics --out db.ts --schema quarry.schema.json
 npx quarry check queries/ --schema quarry.schema.json --join-use-nulls 0 --advice

@@ -1,6 +1,6 @@
 {
   "name": "quarry",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": false,
   "description": "Type-safe, ClickHouse-native query builder for TypeScript.",
   "keywords": [
