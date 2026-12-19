@@ -136,7 +136,8 @@ export const findings: Diagnostic[] = createChecker({ schema: ${snapshot} })
 export const insert = db.insertInto("events").values([{ id: 2, user_id: "9007199254740993" }]);
 export const query = db.selectFrom("events").select("id", "user_id", "label", "doubled", "alias_id").orderBy("id");
 const matches = db.predicate("events as e", eb => eb.cmp("e.id", "=", 2));
-const events = db.selectFrom("events as e");
+// The label binds before the predicate in WHERE and after it in countIf.
+const events = db.selectFrom("events as e").where("e.label", "=", "default");
 export const filtered = events.select("e.id").where(matches);
 export const counts = events.selectExpr(eb => [eb.fn.countIf(matches(eb)).as("matches")]);
 function invalidPredicate() {
@@ -192,6 +193,8 @@ try {
     id: 2, user_id: "9007199254740993", label: "default", doubled: 4, alias_id: 2,
   });
   await client.command({ query: "INSERT INTO events (id, user_id) VALUES (1, 1)" });
+  assert.deepEqual(filtered.toSQL().params, { p0: "default", p1: 2 });
+  assert.deepEqual(counts.toSQL().params, { p0: 2, p1: "default" });
   assert.deepEqual(await filtered.execute({ client }), [{ id: 2 }]);
   assert.deepEqual(await counts.execute({ client }), [{ matches: "1" }]);
 } finally { await client.close(); }
