@@ -17,9 +17,11 @@ const views = [
     language: "typescript",
     code: `// Latest event per user
 const rows = await db.selectFrom("events")
-  .select("user_id", "event_type", "created_at")
   .prewhere("tenant_id", "=", tenantId)
+  .select("user_id", "event_type", "created_at")
+  .orderBy("user_id")
   .orderBy("created_at", "desc")
+  .orderBy("event_type")
   .limitBy(1, "user_id")
   .execute();`,
     caption: "Inferred result",
@@ -34,7 +36,10 @@ const rows = await db.selectFrom("events")
   created_at
 FROM events
 PREWHERE tenant_id = {p0:Int64}
-ORDER BY created_at DESC
+ORDER BY
+  user_id ASC,
+  created_at DESC,
+  event_type ASC
 LIMIT 1 BY user_id`,
     caption: "Bound parameters for tenant 1",
     detail: "{ p0: 1 }",

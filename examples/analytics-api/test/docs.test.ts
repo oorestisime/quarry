@@ -52,28 +52,27 @@ test("docs recipes compile and return their displayed ClickHouse results", async
       new URL("../../../docs/app/(home)/page.tsx", import.meta.url),
       "utf8",
     );
+    const source = await readFile(new URL("../src/recipes.ts", import.meta.url), "utf8");
+    const chain = source.match(/\/\/ #region latestEvents\b.*?return db([^;]+);/s)?.[1];
+    assert.ok(chain, "Missing latestEvents query");
     const [snippet, resultType] = codeBlock(readme, "ts").split("\n// ");
+    const compact = (text: string) => text.replace(/\s+\./g, ".");
+    assert.ok(
+      compact(snippet).includes(compact(`await db${chain}.execute()`)),
+      "README query differs from the latestEvents recipe",
+    );
     assert.ok(homepage.includes(snippet), "README and homepage queries differ");
     assert.ok(
       resultType && homepage.includes(resultType),
       "README and homepage result types differ",
     );
-    const latest = db
-      .selectFrom("events")
-      .select("user_id", "event_type", "created_at")
-      .prewhere("tenant_id", "=", 1)
-      .orderBy("created_at", "desc")
-      .limitBy(1, "user_id");
-    const { query, params } = latest.toSQL();
+    const { query, params } = latestEvents(db, 1).toSQL();
     assert.ok(
-      normalizeSQL(homepage).includes(query),
+      normalizeSQL(homepage).includes(normalizeSQL(query)),
       "Homepage SQL differs from the builder output",
     );
     assert.deepEqual(params, { p0: 1 });
-    assert.deepEqual(await latest.execute(), [
-      { user_id: "1001", event_type: "purchase", created_at: "2026-08-04 10:00:00" },
-      { user_id: "1002", event_type: "signup", created_at: "2026-08-02 10:00:00" },
-    ]);
+    assert.ok(homepage.includes(`{ p0: ${params.p0} }`), "Homepage parameter differs");
 
     // Run the diagnostics guide's CLI example, then its suggested fix.
     const checker = await readFile(

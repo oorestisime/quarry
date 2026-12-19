@@ -19,9 +19,11 @@
 ```ts
 // Latest event per user
 const rows = await db.selectFrom("events")
-  .select("user_id", "event_type", "created_at")
   .prewhere("tenant_id", "=", tenantId)
+  .select("user_id", "event_type", "created_at")
+  .orderBy("user_id")
   .orderBy("created_at", "desc")
+  .orderBy("event_type")
   .limitBy(1, "user_id")
   .execute();
 // { user_id: string; event_type: string; created_at: string }[]
