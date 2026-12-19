@@ -135,6 +135,16 @@ export const findings: Diagnostic[] = createChecker({ schema: ${snapshot} })
   .checkQuery(analytics.selectFrom("events as e").leftJoin("versions as r", "e.id", "r.id").select("e.id").whereNull("r.id"));
 export const insert = db.insertInto("events").values([{ id: 2, user_id: "9007199254740993" }]);
 export const query = db.selectFrom("events").select("id", "user_id", "label", "doubled", "alias_id").orderBy("id");
+const matches = db.predicate("events as e", eb => eb.cmp("e.id", "=", 2));
+const events = db.selectFrom("events as e");
+export const filtered = events.select("e.id").where(matches);
+export const counts = events.selectExpr(eb => [eb.fn.countIf(matches(eb)).as("matches")]);
+function invalidPredicate() {
+  // @ts-expect-error the predicate requires alias e
+  db.selectFrom("events").where(matches);
+  // @ts-expect-error an arbitrary UInt32 is not a condition
+  db.predicate("events as e", eb => eb.ref("e.id"));
+}
 const expected: InferResult<typeof query> = { id: 2, user_id: "9007199254740993", label: "default", doubled: 4, alias_id: 2 };
 function invalidGeneratedInsert() {
   // @ts-expect-error server-generated columns cannot be supplied
@@ -173,7 +183,7 @@ function invalidResult() {
     join(temporary, "runtime.mjs"),
     `import assert from "node:assert/strict";
 import { createClient } from "@clickhouse/client";
-import { insert, query, findings } from "./dist/consumer.js";
+import { insert, query, findings, filtered, counts } from "./dist/consumer.js";
 assert.deepEqual(findings.map(hit => hit.rule), ["default-filled-left-join"]);
 const client = createClient(${JSON.stringify(connection)});
 try {
@@ -181,12 +191,15 @@ try {
   assert.deepEqual(await query.executeTakeFirstOrThrow({ client }), {
     id: 2, user_id: "9007199254740993", label: "default", doubled: 4, alias_id: 2,
   });
+  await client.command({ query: "INSERT INTO events (id, user_id) VALUES (1, 1)" });
+  assert.deepEqual(await filtered.execute({ client }), [{ id: 2 }]);
+  assert.deepEqual(await counts.execute({ client }), [{ matches: "1" }]);
 } finally { await client.close(); }
 `,
   );
   run(process.execPath, ["runtime.mjs"]);
   console.log(
-    `Core ${versions[0]} / CLI ${versions[1]}: fresh installation, generated schema on TS 5.9/6/7, and ClickHouse insert/select passed.`,
+    `Core ${versions[0]} / CLI ${versions[1]}: fresh installation, generated schema on TS 5.9/6/7, ClickHouse insert/select and reusable predicates passed.`,
   );
 } finally {
   try {

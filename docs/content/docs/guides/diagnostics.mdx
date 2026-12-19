@@ -16,7 +16,7 @@ and works without the TypeScript builder.
 <ReleaseStatus />
 
 ```bash
-npm install --save-dev @oorestisime/quarry-cli@0.11.0
+npm install --save-dev @oorestisime/quarry-cli@0.12.0
 echo "SELECT count(event_type = 'purchase') FROM events WHERE tenant_id = 1" | npx quarry check -
 ```
 
@@ -104,7 +104,7 @@ LEFT ANTI JOIN users AS u ON e.user_id = u.id
 
 ## Check a builder or a parameterized request
 
-For applications using `quarry` 0.11.0, install the optional peer
+For applications using `quarry` 0.12.0, install the optional peer
 `@clickhouse/parser@0.3.0` to import `quarry/diagnostics`. The normal builder
 import doesn't load the parser. Checking is explicit and never executes SQL.
 

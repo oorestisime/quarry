@@ -94,8 +94,8 @@ only matches. [Try the fix in your browser](https://ch-quarry.vercel.app/#check)
 With Node 22 or 24, check a single query or a directory without a connection:
 
 ```bash
-echo "SELECT count(event_type = 'purchase') FROM events WHERE tenant_id = 1" | npx --yes @oorestisime/quarry-cli@0.11.0 check -
-npx --yes @oorestisime/quarry-cli@0.11.0 check path/to/queries/ --json
+echo "SELECT count(event_type = 'purchase') FROM events WHERE tenant_id = 1" | npx --yes @oorestisime/quarry-cli@0.12.0 check -
+npx --yes @oorestisime/quarry-cli@0.12.0 check path/to/queries/ --json
 ```
 
 Exit **0** means no warnings for supported patterns, **1** means warnings and
@@ -106,6 +106,7 @@ defaults. For builders, install `@clickhouse/parser@0.3.0` and import
 
 ## Use it in an application
 
+- [Reuse a predicate](https://ch-quarry.vercel.app/docs/guides/composition#reusable-predicates) to filter orders and count purchases with the same condition.
 - [Select reminder candidates](https://ch-quarry.vercel.app/docs/recipes/reminder-candidates) with `countIf` and `HAVING`, including the users who should stay out.
 - [Backfill a time window](https://ch-quarry.vercel.app/docs/recipes/backfill-window) with adjacent batches and streaming.
 - [Build an analytics endpoint](https://github.com/oorestisime/quarry/tree/main/examples/analytics-api) with optional filters, cancellation and inferred rows.

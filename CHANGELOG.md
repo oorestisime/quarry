@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
 ### Added
 
-- Reuse a schema-checked condition in filters and conditional aggregates with `db.predicate()`.
+- Define a [reusable condition](https://ch-quarry.vercel.app/docs/guides/composition#reusable-predicates) with `db.predicate()` and use it in both `.where(predicate)` and `eb.fn.countIf(predicate(eb))`. TypeScript checks qualified references, the source alias and row type, and the condition returned by the callback. Each query binds its own parameters.
 
 ## [0.11.0] - 2026-12-13
 
@@ -136,7 +138,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FINAL`, `PREWHERE`, `GROUP BY`, and `HAVING`.
 - `toSQL()` and `execute()`.
 
-[Unreleased]: https://github.com/oorestisime/quarry/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/oorestisime/quarry/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/oorestisime/quarry/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/oorestisime/quarry/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/oorestisime/quarry/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/oorestisime/quarry/compare/v0.9.0...v0.9.1

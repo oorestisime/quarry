@@ -71,7 +71,7 @@ Check desktop and mobile navigation, search, code copying, and light/dark readab
 
 ## Release maintenance
 
-The 0.11.0 docs use versioned install commands, the `v0.11.0` example
+The 0.12.0 docs use versioned install commands, the `v0.12.0` example
 checkout, and release-specific migration notes. `lib/release.ts` is the single
 source for the displayed version and publication status.
 
